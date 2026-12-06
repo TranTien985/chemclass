@@ -1,0 +1,258 @@
+<!-- Cảnh báo buổi đã qua ngày nhưng chưa điểm danh -->
+<% if (overduePlannedCount > 0) { %>
+  <div class="alert alert-warning shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+      <i class="bi bi-bell-fill me-2"></i>
+      Bạn có <strong><%= overduePlannedCount %></strong> buổi dạy đã qua ngày nhưng <strong>chưa điểm danh</strong>:
+      <% overduePlannedSessions.forEach((s, idx) => { %>
+        <a href="/schedule/sessions/<%= s.id %>" class="fw-semibold text-dark text-decoration-underline ms-1">
+          <%= s.class_name %> (<%= formatDate(s.session_date) %>)
+        </a><%= idx < overduePlannedSessions.length - 1 ? ',' : '' %>
+      <% }) %>
+    </div>
+    <a href="/schedule" class="btn btn-sm btn-outline-dark">Mở lịch dạy</a>
+  </div>
+<% } %>
+
+<!-- Thanh Tiến độ Hoạt động trong ngày & Tiến độ Thu học phí tháng -->
+<%
+  const completedTodayCount = todaySessions.filter(s => s.status === 'completed').length;
+  const todayPct = stats.todaySessionCount > 0 ? Math.round((completedTodayCount / stats.todaySessionCount) * 100) : 0;
+  const collectPct = stats.totalBilled > 0 ? Math.min(100, Math.round((stats.totalCollected / stats.totalBilled) * 100)) : 0;
+%>
+<div class="card-clean p-3 px-4 mb-4">
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-5">
+      <div class="d-flex align-items-center justify-content-between small mb-1">
+        <span class="fw-semibold text-secondary">Tiến độ điểm danh hôm nay</span>
+        <span class="badge <%= completedTodayCount === stats.todaySessionCount && stats.todaySessionCount > 0 ? 'bg-success-subtle text-success' : 'bg-primary-subtle text-primary' %>">
+          <%= completedTodayCount %> / <%= stats.todaySessionCount %> ca dạy
+        </span>
+      </div>
+      <div class="progress" style="height: 7px; border-radius: 999px; background: #e2e8f0;">
+        <div class="progress-bar bg-primary" role="progressbar" style="width: <%= todayPct %>%;" aria-valuenow="<%= todayPct %>" aria-valuemin="0" aria-valuemax="100"></div>
+      </div>
+    </div>
+
+    <div class="col-lg-5 border-start-lg ps-lg-4">
+      <div class="d-flex align-items-center justify-content-between small mb-1">
+        <span class="fw-semibold text-secondary">Tiến độ thu học phí tháng <%= monthKey %></span>
+        <span class="fw-bold text-success"><%= collectPct %>% (<%= formatVND(stats.totalCollected) %> / <%= formatVND(stats.totalBilled) %>)</span>
+      </div>
+      <div class="progress" style="height: 7px; border-radius: 999px; background: #e2e8f0;">
+        <div class="progress-bar bg-success" role="progressbar" style="width: <%= collectPct %>%;" aria-valuenow="<%= collectPct %>" aria-valuemin="0" aria-valuemax="100"></div>
+      </div>
+    </div>
+
+    <div class="col-lg-2 text-lg-end">
+      <a href="/classes/new" class="btn btn-sm btn-chem w-100">
+        <i class="bi bi-plus-lg me-1"></i> Tạo Lớp mới
+      </a>
+    </div>
+  </div>
+</div>
+
+<!-- Thẻ thống kê nhanh -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Học sinh / Lớp đang mở</div>
+        <div class="fs-3 fw-bold"><%= stats.activeStudents %> <span class="fs-6 fw-normal text-muted">HS · <%= stats.activeClasses %> lớp</span></div>
+      </div>
+      <span class="stat-icon bg-primary bg-opacity-10 text-primary">
+        <i class="bi bi-people-fill"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Ca dạy hôm nay</div>
+        <div class="fs-3 fw-bold"><%= stats.todaySessionCount %></div>
+      </div>
+      <span class="stat-icon bg-info bg-opacity-10 text-info">
+        <i class="bi bi-calendar-check-fill"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Đã thu tháng <%= monthKey %></div>
+        <div class="fs-4 fw-bold text-success"><%= formatVND(stats.totalCollected) %></div>
+      </div>
+      <span class="stat-icon bg-success bg-opacity-10 text-success">
+        <i class="bi bi-wallet2"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Chưa thu tháng <%= monthKey %></div>
+        <div class="fs-4 fw-bold text-danger"><%= formatVND(stats.totalUnpaid) %></div>
+      </div>
+      <span class="stat-icon bg-danger bg-opacity-10 text-danger">
+        <i class="bi bi-cash-stack"></i>
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Nội dung 2 cột -->
+<div class="row g-4">
+  <!-- Cột trái: Lịch dạy hôm nay & Doanh thu gần đây -->
+  <div class="col-lg-7">
+    <div class="card-clean p-4 mb-4">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h6 fw-bold mb-0 d-flex align-items-center">
+          <span class="section-step-badge">01</span>Lịch dạy hôm nay (<%= formatDate(today) %>)
+        </h2>
+        <a href="/schedule" class="btn btn-sm btn-outline-primary">Xem toàn bộ lịch</a>
+      </div>
+
+      <% if (todaySessions.length === 0) { %>
+        <div class="text-center py-4 text-muted">
+          <i class="bi bi-cup-hot fs-1 d-block mb-2 opacity-50"></i>
+          <div>Hôm nay chưa có buổi dạy nào được lên lịch.</div>
+          <a href="/schedule" class="btn btn-sm btn-chem mt-3">
+            <i class="bi bi-calendar-plus me-1"></i> Mở lịch & Sinh buổi dạy
+          </a>
+        </div>
+      <% } else { %>
+        <div class="table-responsive">
+          <table class="table align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Khung giờ</th>
+                <th>Lớp học</th>
+                <th>Loại</th>
+                <th>Điểm danh</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% todaySessions.forEach(s => { %>
+                <tr>
+                  <td class="fw-semibold"><%= s.start_time %> – <%= s.end_time %></td>
+                  <td>
+                    <a href="/schedule/sessions/<%= s.id %>" class="fw-semibold text-decoration-none text-dark">
+                      <%= s.class_name %>
+                    </a>
+                  </td>
+                  <td>
+                    <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+                      <%= s.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Nhóm' %>
+                    </span>
+                  </td>
+                  <td>
+                    <% if (s.status === 'completed') { %>
+                      <a href="/schedule/sessions/<%= s.id %>" class="badge bg-success text-decoration-none">Đã điểm danh</a>
+                    <% } else { %>
+                      <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs btn-chem py-0 px-2 small">Điểm danh</a>
+                    <% } %>
+                  </td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+
+    <div class="card-clean p-4">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h6 fw-bold mb-0 d-flex align-items-center">
+          <span class="section-step-badge">02</span>Doanh thu các tháng gần đây
+        </h2>
+        <a href="/tuition" class="small text-decoration-none fw-semibold">Tổng kết tháng</a>
+      </div>
+
+      <% if (recentRevenues.length === 0) { %>
+        <div class="text-muted small py-3 text-center">Chưa có dữ liệu tổng kết học phí tháng nào.</div>
+      <% } else { %>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Tháng</th>
+                <th class="text-center">Số phiếu</th>
+                <th class="text-end">Tổng phải thu</th>
+                <th class="text-end">Đã thu</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% recentRevenues.forEach(r => { %>
+                <tr>
+                  <td>
+                    <a href="/tuition?month=<%= r.month_key %>" class="fw-semibold text-decoration-none">
+                      Tháng <%= r.month_key %>
+                    </a>
+                  </td>
+                  <td class="text-center"><%= r.invoice_count %></td>
+                  <td class="text-end"><%= formatVND(r.total_billed) %></td>
+                  <td class="text-end fw-bold text-success"><%= formatVND(r.total_collected) %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Cột phải: Học phí còn nợ & Lối tắt -->
+  <div class="col-lg-5">
+    <div class="card-clean p-4 mb-4">
+      <h2 class="h6 fw-bold mb-3 d-flex align-items-center">
+        <span class="section-step-badge">03</span>Thao tác nhanh
+      </h2>
+      <div class="d-grid gap-2">
+        <a href="/classes/new" class="btn btn-chem text-start">
+          <i class="bi bi-journal-plus me-2"></i>Tạo Lớp học mới (1-1 hoặc Nhóm)
+        </a>
+        <a href="/classes" class="btn btn-outline-dark text-start">
+          <i class="bi bi-people-fill me-2 text-primary"></i>Quản lý Lớp & Học sinh trong lớp
+        </a>
+        <a href="/schedule" class="btn btn-outline-dark text-start">
+          <i class="bi bi-calendar-week me-2 text-success"></i>Xem Lịch dạy & Điểm danh
+        </a>
+        <a href="/tuition" class="btn btn-outline-dark text-start">
+          <i class="bi bi-receipt-cutoff me-2 text-danger"></i>Tổng kết Học phí tháng & Gửi Zalo
+        </a>
+      </div>
+    </div>
+
+    <div class="card-clean p-4">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h2 class="h6 fw-bold mb-0 d-flex align-items-center">
+          <span class="section-step-badge">04</span>Học sinh chưa đóng phí
+        </h2>
+        <a href="/tuition" class="small text-decoration-none fw-semibold">Chi tiết</a>
+      </div>
+
+      <% if (unpaidInvoices.length === 0) { %>
+        <div class="text-muted small py-3 text-center">
+          Hiện không có khoản nợ học phí nào.
+        </div>
+      <% } else { %>
+        <ul class="list-group list-group-flush">
+          <% unpaidInvoices.forEach(inv => { %>
+            <li class="list-group-item px-0 d-flex justify-content-between align-items-center">
+              <div>
+                <a href="/tuition?month=<%= inv.month_key %>" class="fw-semibold text-decoration-none text-dark">
+                  <%= inv.student_name %>
+                </a>
+                <div class="small text-muted">Tháng <%= inv.month_key %></div>
+              </div>
+              <span class="fw-bold text-danger"><%= formatVND(inv.total_amount - inv.paid_amount) %></span>
+            </li>
+          <% }) %>
+        </ul>
+      <% } %>
+    </div>
+  </div>
+</div>

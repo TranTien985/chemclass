@@ -1,0 +1,330 @@
+const db = require('../config/db');
+const { Class, Session } = db.models;
+const { todayISO, currentMonthKey } = require('../utils/format');
+const scheduleService = require('../services/scheduleService');
+const calendarExportService = require('../services/calendarExportService');
+const tuitionService = require('../services/tuitionService');
+
+async function buildCalendarFeedUrl(req) {
+  const token = await calendarExportService.getOrCreateCalendarToken();
+  const configured = String(process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (configured) return `${configured}/calendar/${token}.ics`;
+  const host = req.get('host');
+  return host ? `${req.protocol}://${host}/calendar/${token}.ics` : `/calendar/${token}.ics`;
+}
+
+async function getSchedule(req, res) {
+  const view = req.query.view === 'month' ? 'month' : 'week';
+  const classId = db.isValidId(req.query.classId) ? String(req.query.classId).trim() : null;
+
+  const [activeClassDocs, weeklyConflicts, calendarFeedUrl] = await Promise.all([
+    Class.find({ status: 'active' }).select('name class_type fee_per_session').lean(),
+    scheduleService.findWeeklyScheduleConflicts(),
+    buildCalendarFeedUrl(req)
+  ]);
+
+  const activeClasses = activeClassDocs
+    .map((c) => ({ ...c, id: String(c._id) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
+
+  if (view === 'month') {
+    const rawMonth = /^\d{4}-\d{2}$/.test(String(req.query.month || ''))
+      ? String(req.query.month)
+      : currentMonthKey();
+    const monthRange = scheduleService.getMonthRange(rawMonth);
+
+    await scheduleService.autoEnsureSessionsForRange({
+      fromDate: monthRange.startDate,
+      toDate: monthRange.endDate,
+      classId
+    });
+    const sessions = await scheduleService.getSessionsInRange({
+      fromDate: monthRange.startDate,
+      toDate: monthRange.endDate,
+      classId
+    });
+
+    const groupedByDate = [];
+    const map = new Map();
+    for (const s of sessions) {
+      if (!map.has(s.session_date)) {
+        const entry = {
+          date: s.session_date,
+          dayOfWeek: scheduleService.getDayOfWeekISO(s.session_date),
+          sessions: []
+        };
+        map.set(s.session_date, entry);
+        groupedByDate.push(entry);
+      }
+      map.get(s.session_date).sessions.push(s);
+    }
+
+    return res.render('schedule/index', {
+      title: 'Lịch dạy & Điểm danh',
+      view: 'month',
+      monthRange,
+      weekRange: null,
+      groupedByDate,
+      sessions,
+      activeClasses,
+      selectedClassId: classId,
+      weeklyConflicts,
+      calendarFeedUrl,
+      defaultGenFrom: monthRange.startDate,
+      defaultGenTo: monthRange.endDate
+    });
+  }
+
+  const refDate = scheduleService.isValidISODate(req.query.date)
+    ? req.query.date
+    : todayISO();
+  const weekRange = scheduleService.getWeekRange(refDate);
+
+  await scheduleService.autoEnsureSessionsForRange({
+    fromDate: weekRange.monday,
+    toDate: weekRange.sunday,
+    classId
+  });
+  const sessions = await scheduleService.getSessionsInRange({
+    fromDate: weekRange.monday,
+    toDate: weekRange.sunday,
+    classId
+  });
+
+  const sessionsByDay = new Map();
+  for (const d of weekRange.days) {
+    sessionsByDay.set(d.date, []);
+  }
+  for (const s of sessions) {
+    if (sessionsByDay.has(s.session_date)) {
+      sessionsByDay.get(s.session_date).push(s);
+    }
+  }
+
+  const monthNow = scheduleService.getMonthRange(currentMonthKey());
+
+  return res.render('schedule/index', {
+    title: 'Lịch dạy & Điểm danh',
+    view: 'week',
+    weekRange,
+    monthRange: null,
+    sessionsByDay,
+    sessions,
+    activeClasses,
+    selectedClassId: classId,
+    weeklyConflicts,
+    calendarFeedUrl,
+    defaultGenFrom: monthNow.startDate,
+    defaultGenTo: monthNow.endDate
+  });
+}
+
+async function postGenerateSessions(req, res) {
+  const fromDate = String(req.body.from_date || '').trim();
+  const toDate = String(req.body.to_date || '').trim();
+  const classId = db.isValidId(req.body.class_id) ? String(req.body.class_id).trim() : null;
+  const redirectBack = String(req.body.redirect_to || '/schedule');
+
+  try {
+    const result = await scheduleService.generateSessionsForRange({ fromDate, toDate, classId });
+    let msg = `Đã tự động tạo ${result.createdCount} buổi học`;
+    if (result.skippedExistingCount > 0) {
+      msg += ` (bỏ qua ${result.skippedExistingCount} buổi đã tồn tại)`;
+    }
+    msg += '.';
+    if (result.conflicts.length > 0) {
+      msg += ` Lưu ý: phát hiện ${result.conflicts.length} buổi bị trùng khung giờ (đã đánh dấu cảnh báo trên lịch).`;
+    }
+    req.flash('success', msg);
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể sinh lịch tự động.');
+  }
+
+  return res.redirect(redirectBack);
+}
+
+async function postCreateSession(req, res) {
+  const redirectBack = String(req.body.redirect_to || '/schedule');
+  try {
+    const resCreate = await scheduleService.createSession({
+      classId: req.body.class_id,
+      sessionDate: String(req.body.session_date || '').trim(),
+      startTime: String(req.body.start_time || '').trim(),
+      endTime: String(req.body.end_time || '').trim(),
+      isMakeup: req.body.is_makeup === '1' || req.body.is_makeup === 'on',
+      topic: req.body.topic,
+      note: req.body.note,
+      allowConflict: req.body.allow_conflict === '1' || req.body.allow_conflict === 'on'
+    });
+    req.flash('success', 'Đã thêm buổi học mới vào lịch.');
+    return res.redirect(`/schedule/sessions/${resCreate.sessionId}`);
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể tạo buổi học.');
+    return res.redirect(redirectBack);
+  }
+}
+
+async function getSessionDetail(req, res) {
+  const id = String(req.params.id || '').trim();
+  const data = await scheduleService.getSessionDetailWithRoster(id);
+  if (!data) {
+    req.flash('error', 'Không tìm thấy buổi học.');
+    return res.redirect('/schedule');
+  }
+
+  return res.render('schedule/session', {
+    title: `Điểm danh: ${data.session.class_name}`,
+    session: data.session,
+    roster: data.roster,
+    conflicts: data.conflicts,
+    googleCalendarUrl: calendarExportService.buildGoogleCalendarEventUrl(data.session)
+  });
+}
+
+async function postSaveAttendance(req, res) {
+  const id = String(req.params.id || '').trim();
+  const studentIdsRaw = req.body.student_ids;
+  const studentIds = Array.isArray(studentIdsRaw)
+    ? studentIdsRaw
+    : studentIdsRaw
+      ? [studentIdsRaw]
+      : [];
+
+  const records = studentIds.map((sid) => {
+    const cleanSid = String(sid || '').trim();
+    return {
+      studentId: cleanSid,
+      status: req.body[`status_${cleanSid}`] === 'absent' ? 'absent' : 'present',
+      note: req.body[`note_${cleanSid}`] || ''
+    };
+  });
+
+  try {
+    const result = await scheduleService.saveAttendance(id, {
+      topic: req.body.topic,
+      note: req.body.note,
+      feeSnapshot: req.body.fee_snapshot,
+      records
+    });
+    const sessRow = db.isValidId(id)
+      ? await Session.findById(id).select('session_date').lean()
+      : null;
+    if (sessRow && sessRow.session_date) {
+      await tuitionService.summarizeMonth(sessRow.session_date.slice(0, 7));
+    }
+    req.flash(
+      'success',
+      `Đã lưu điểm danh: ${result.presentCount} có mặt, ${result.absentCount} vắng (không tính tiền).`
+    );
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể lưu điểm danh.');
+  }
+
+  return res.redirect(`/schedule/sessions/${id}`);
+}
+
+async function postUpdateSession(req, res) {
+  const id = String(req.params.id || '').trim();
+  try {
+    await scheduleService.updateSession(id, {
+      sessionDate: String(req.body.session_date || '').trim(),
+      startTime: String(req.body.start_time || '').trim(),
+      endTime: String(req.body.end_time || '').trim(),
+      isMakeup: req.body.is_makeup === '1' || req.body.is_makeup === 'on',
+      feeSnapshot: req.body.fee_snapshot,
+      allowConflict: req.body.allow_conflict === '1' || req.body.allow_conflict === 'on'
+    });
+    req.flash('success', 'Đã cập nhật thời gian / đơn giá buổi học.');
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể cập nhật buổi học.');
+  }
+  return res.redirect(`/schedule/sessions/${id}`);
+}
+
+async function postCancelSession(req, res) {
+  const id = String(req.params.id || '').trim();
+  try {
+    await scheduleService.cancelSession(id, req.body.reason || '');
+    const sessRow = db.isValidId(id)
+      ? await Session.findById(id).select('session_date').lean()
+      : null;
+    if (sessRow && sessRow.session_date) {
+      await tuitionService.summarizeMonth(sessRow.session_date.slice(0, 7));
+    }
+    req.flash('success', 'Đã báo nghỉ / huỷ buổi học này (không tính học phí).');
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể huỷ buổi học.');
+  }
+  return res.redirect(`/schedule/sessions/${id}`);
+}
+
+async function postRestoreSession(req, res) {
+  const id = String(req.params.id || '').trim();
+  try {
+    await scheduleService.restoreSession(id, {
+      allowConflict: req.body.allow_conflict === '1'
+    });
+    const sessRow = db.isValidId(id)
+      ? await Session.findById(id).select('session_date').lean()
+      : null;
+    if (sessRow && sessRow.session_date) {
+      await tuitionService.summarizeMonth(sessRow.session_date.slice(0, 7));
+    }
+    req.flash('success', 'Đã khôi phục buổi học.');
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể khôi phục buổi học.');
+  }
+  return res.redirect(`/schedule/sessions/${id}`);
+}
+
+async function postDeleteSession(req, res) {
+  const id = String(req.params.id || '').trim();
+  try {
+    await scheduleService.deleteSession(id);
+    req.flash('success', 'Đã xoá buổi học khỏi lịch.');
+    return res.redirect('/schedule');
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể xoá buổi học.');
+    return res.redirect(`/schedule/sessions/${id}`);
+  }
+}
+
+async function getDownloadIcs(req, res) {
+  const classId = db.isValidId(req.query.classId) ? String(req.query.classId).trim() : null;
+  const ics = await calendarExportService.buildIcsFeed({ classId });
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="lich-day-gia-su-hoa.ics"');
+  return res.send(ics);
+}
+
+async function getPublicIcsFeed(req, res) {
+  const token = String(req.params.token || '').trim();
+  if (!(await calendarExportService.isValidCalendarToken(token))) {
+    return res.status(404).send('Not found');
+  }
+  const ics = await calendarExportService.buildIcsFeed();
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.send(ics);
+}
+
+async function postRotateCalendarToken(req, res) {
+  await calendarExportService.rotateCalendarToken();
+  req.flash('success', 'Đã tạo đường dẫn đăng ký Google Calendar mới (link cũ không còn hiệu lực).');
+  return res.redirect('/schedule');
+}
+
+module.exports = {
+  getSchedule,
+  postGenerateSessions,
+  postCreateSession,
+  getSessionDetail,
+  postSaveAttendance,
+  postUpdateSession,
+  postCancelSession,
+  postRestoreSession,
+  postDeleteSession,
+  getDownloadIcs,
+  getPublicIcsFeed,
+  postRotateCalendarToken
+};

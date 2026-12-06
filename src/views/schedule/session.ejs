@@ -1,0 +1,291 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/schedule?view=week&date=<%= session.session_date %>" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại Lịch dạy
+  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="<%= googleCalendarUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success">
+      <i class="bi bi-google me-1"></i> Thêm vào Google Calendar
+    </a>
+    <a href="/classes/<%= session.class_id %>" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-journal-bookmark me-1"></i> Xem lớp <%= session.class_name %>
+    </a>
+  </div>
+</div>
+
+<% if (conflicts.length > 0) { %>
+  <div class="alert alert-danger small shadow-sm mb-3">
+    <i class="bi bi-exclamation-octagon-fill me-1"></i>
+    <strong>Cảnh báo trùng lịch:</strong> Buổi này đang trùng giờ với
+    <% conflicts.forEach((c, idx) => { %>
+      <%= idx > 0 ? ', ' : '' %><strong><%= c.class_name %></strong> (<%= c.start_time %>–<%= c.end_time %>)
+    <% }) %>.
+  </div>
+<% } %>
+
+<% if (session.status === 'cancelled') { %>
+  <div class="alert alert-secondary d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+      <i class="bi bi-slash-circle-fill me-1"></i>
+      <strong>Buổi học này đã báo nghỉ / huỷ.</strong> Học sinh sẽ không bị tính học phí cho buổi này.
+    </div>
+    <form action="/schedule/sessions/<%= session.id %>/restore" method="POST" class="m-0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn btn-sm btn-dark">Khôi phục buổi học</button>
+    </form>
+  </div>
+<% } %>
+
+<div class="row g-4">
+  <!-- Cột trái: Form Điểm danh -->
+  <div class="col-lg-8">
+    <div class="card-clean p-4">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge <%= session.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+              <%= session.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp Nhóm' %>
+            </span>
+            <% if (session.is_makeup) { %>
+              <span class="badge bg-primary-subtle text-primary">Dạy bù</span>
+            <% } %>
+            <% if (session.status === 'completed') { %>
+              <span class="badge bg-success">Đã điểm danh</span>
+            <% } else if (session.status === 'planned') { %>
+              <span class="badge bg-warning-subtle text-warning-emphasis border">Chờ điểm danh</span>
+            <% } else { %>
+              <span class="badge bg-secondary">Đã huỷ</span>
+            <% } %>
+          </div>
+          <h2 class="h5 fw-bold mb-0"><%= session.class_name %></h2>
+          <div class="text-muted small mt-1">
+            <i class="bi bi-calendar3 me-1"></i> <%= formatDate(session.session_date) %>
+            · <i class="bi bi-clock ms-2 me-1"></i> <%= session.start_time %> – <%= session.end_time %>
+            <% if (session.location) { %>
+              · <i class="bi bi-geo-alt ms-2 me-1"></i> <%= session.location %>
+            <% } %>
+          </div>
+        </div>
+        <div class="text-end">
+          <div class="small text-muted">Đơn giá buổi này</div>
+          <div class="fs-5 fw-bold text-success"><%= formatVND(session.fee_snapshot) %></div>
+        </div>
+      </div>
+
+      <% if (session.status === 'cancelled') { %>
+        <div class="text-muted text-center py-4">
+          Vui lòng khôi phục buổi học nếu bạn muốn điểm danh lại.
+        </div>
+      <% } else { %>
+        <form action="/schedule/sessions/<%= session.id %>/attendance" method="POST">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+            <h3 class="h6 fw-bold mb-0">Danh sách điểm danh (<%= roster.length %> học sinh)</h3>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+              <% if (roster.length > 0) { %>
+                <span id="live-attendance-summary" class="badge bg-primary-subtle text-primary border border-primary-subtle py-2 px-3"></span>
+                <button type="button" id="mark-all-present" class="btn btn-xs btn-outline-success py-1 px-2 small">
+                  <i class="bi bi-check-all me-1"></i> Tất cả Có mặt
+                </button>
+              <% } %>
+            </div>
+          </div>
+
+          <p class="small text-muted mb-3">
+            Quy tắc: <strong>Có mặt</strong> sẽ được tính <strong><%= formatVND(session.fee_snapshot) %></strong>. <strong>Vắng</strong> sẽ tính <strong>0đ</strong>.
+          </p>
+
+          <% if (roster.length === 0) { %>
+            <div class="alert alert-light border small">
+              Lớp chưa có học sinh nào đang theo học. Hãy vào <a href="/classes/<%= session.class_id %>">chi tiết lớp</a> để thêm học sinh.
+            </div>
+          <% } else { %>
+            <div class="table-responsive mb-4">
+              <table class="table align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Học sinh</th>
+                    <th style="width: 240px;">Điểm danh</th>
+                    <th>Ghi chú riêng</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <% roster.forEach(st => { %>
+                    <tr class="attendance-student-row <%= st.effective_status === 'absent' ? 'attendance-row-absent' : '' %>">
+                      <td>
+                        <input type="hidden" name="student_ids" value="<%= st.student_id %>">
+                        <a href="/students/<%= st.student_id %>" class="fw-semibold text-decoration-none text-dark">
+                          <%= st.full_name %>
+                        </a>
+                        <% if (st.parent_phone) { %>
+                          <div class="small text-muted">PH: <%= st.parent_name || '' %> (<%= st.parent_phone %>)</div>
+                        <% } %>
+                      </td>
+                      <td>
+                        <div class="btn-group w-100" role="group">
+                          <input
+                            type="radio"
+                            class="btn-check present-radio"
+                            name="status_<%= st.student_id %>"
+                            id="present_<%= st.student_id %>"
+                            value="present"
+                            <%= st.effective_status === 'present' ? 'checked' : '' %>
+                          >
+                          <label class="btn btn-outline-success btn-sm" for="present_<%= st.student_id %>">
+                            <i class="bi bi-check-circle me-1"></i> Có mặt
+                          </label>
+
+                          <input
+                            type="radio"
+                            class="btn-check"
+                            name="status_<%= st.student_id %>"
+                            id="absent_<%= st.student_id %>"
+                            value="absent"
+                            <%= st.effective_status === 'absent' ? 'checked' : '' %>
+                          >
+                          <label class="btn btn-outline-danger btn-sm" for="absent_<%= st.student_id %>">
+                            <i class="bi bi-x-circle me-1"></i> Vắng (0đ)
+                          </label>
+                        </div>
+                      </td>
+                      <td>
+                        <input
+                          type="text"
+                          name="note_<%= st.student_id %>"
+                          class="form-control form-control-sm"
+                          value="<%= st.attendance_note %>"
+                          placeholder="VD: Xin nghỉ ốm / Làm bài tốt..."
+                        >
+                      </td>
+                    </tr>
+                  <% }) %>
+                </tbody>
+              </table>
+            </div>
+          <% } %>
+
+          <div class="row g-3 mb-3">
+            <div class="col-md-8">
+              <label class="form-label fw-semibold">Nội dung bài dạy hôm nay</label>
+              <input type="text" name="topic" class="form-control" value="<%= session.topic %>" placeholder="VD: Chuyên đề Este - Lipit, chữa bài tập về nhà">
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Đơn giá buổi này (VNĐ)</label>
+              <input type="number" id="session-fee-input" name="fee_snapshot" class="form-control" value="<%= session.fee_snapshot %>" min="0" step="1000">
+            </div>
+          </div>
+
+          <div class="mb-4">
+            <label class="form-label fw-semibold">Ghi chú buổi học</label>
+            <textarea name="note" class="form-control" rows="2" placeholder="Nhận xét chung của lớp..."><%= session.note %></textarea>
+          </div>
+
+          <button type="submit" class="btn btn-chem px-4">
+            <i class="bi bi-save me-1"></i> Lưu Điểm danh & Chốt buổi dạy
+          </button>
+        </form>
+      <% } %>
+    </div>
+  </div>
+
+  <!-- Cột phải: Điều chỉnh lịch / Báo nghỉ -->
+  <div class="col-lg-4">
+    <div class="card-clean p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Đổi ngày / giờ buổi học</h3>
+      <form action="/schedule/sessions/<%= session.id %>/update" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Ngày dạy</label>
+          <input type="date" name="session_date" class="form-control form-control-sm" value="<%= session.session_date %>" required>
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Từ giờ</label>
+            <input type="time" name="start_time" class="form-control form-control-sm" value="<%= session.start_time %>" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label small fw-semibold">Đến giờ</label>
+            <input type="time" name="end_time" class="form-control form-control-sm" value="<%= session.end_time %>" required>
+          </div>
+        </div>
+        <div class="form-check mb-3">
+          <input class="form-check-input" type="checkbox" name="allow_conflict" value="1" id="chkAllowUpdateConflict">
+          <label class="form-check-label small text-muted" for="chkAllowUpdateConflict">Cho phép trùng giờ lớp khác</label>
+        </div>
+        <button type="submit" class="btn btn-sm btn-outline-primary w-100">Cập nhật giờ học</button>
+      </form>
+    </div>
+
+    <% if (session.status !== 'cancelled') { %>
+      <div class="card-clean p-4 mb-4 border-danger-subtle">
+        <h3 class="h6 fw-bold text-danger mb-2"><i class="bi bi-slash-circle me-2"></i>Báo nghỉ / Huỷ buổi</h3>
+        <p class="text-muted small mb-3">
+          Nếu buổi này cô bận hoặc cả lớp nghỉ, hãy huỷ buổi để không tính tiền cho bất kỳ học sinh nào.
+        </p>
+        <form action="/schedule/sessions/<%= session.id %>/cancel" method="POST">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <input type="text" name="reason" class="form-control form-control-sm mb-2" placeholder="Lý do nghỉ (tuỳ chọn)...">
+          <button type="submit" class="btn btn-sm btn-outline-danger w-100">Xác nhận Huỷ buổi này</button>
+        </form>
+      </div>
+    <% } %>
+
+    <% if (session.status !== 'completed') { %>
+      <div class="card-clean p-4">
+        <h3 class="h6 fw-bold text-muted mb-2">Xoá buổi học</h3>
+        <p class="text-muted small mb-3">Xoá hẳn buổi chưa điểm danh khỏi lịch.</p>
+        <form action="/schedule/sessions/<%= session.id %>/delete" method="POST" onsubmit="return confirm('Bạn chắc chắn muốn xoá buổi học này khỏi lịch?')">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
+            <i class="bi bi-trash me-1"></i> Xoá buổi này
+          </button>
+        </form>
+      </div>
+    <% } %>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const btnAllPresent = document.getElementById('mark-all-present');
+    const summaryEl = document.getElementById('live-attendance-summary');
+    const feeInput = document.getElementById('session-fee-input');
+    const rows = document.querySelectorAll('.attendance-student-row');
+
+    function syncAttendanceUI() {
+      let present = 0;
+      let absent = 0;
+      rows.forEach(function (tr) {
+        const presentRadio = tr.querySelector('.present-radio');
+        const isPresent = presentRadio && presentRadio.checked;
+        if (isPresent) present++;
+        else absent++;
+        tr.classList.toggle('attendance-row-absent', !isPresent);
+      });
+
+      if (summaryEl) {
+        const unitFee = Number((feeInput && feeInput.value) || 0);
+        const totalEst = present * unitFee;
+        summaryEl.textContent =
+          'Có mặt: ' + present + ' · Vắng: ' + absent + ' — Tạm tính: ' + totalEst.toLocaleString('vi-VN') + 'đ';
+      }
+    }
+
+    document.querySelectorAll('input[type="radio"][name^="status_"]').forEach(function (r) {
+      r.addEventListener('change', syncAttendanceUI);
+    });
+    if (feeInput) feeInput.addEventListener('input', syncAttendanceUI);
+
+    if (btnAllPresent) {
+      btnAllPresent.addEventListener('click', function () {
+        document.querySelectorAll('.present-radio').forEach(function (el) {
+          el.checked = true;
+        });
+        syncAttendanceUI();
+      });
+    }
+
+    syncAttendanceUI();
+  })();
+</script>

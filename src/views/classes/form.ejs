@@ -1,0 +1,192 @@
+<div class="mb-3">
+  <a href="<%= isEdit ? '/classes/' + cls.id : '/classes' %>" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại
+  </a>
+</div>
+
+<div class="card-clean p-4" style="max-width: 880px;">
+  <h2 class="h5 fw-bold mb-1"><%= isEdit ? 'Chỉnh sửa Lớp học & Lịch dạy' : 'Bước 1: Tạo Lớp học & Đăng ký Lịch dạy' %></h2>
+  <p class="text-muted small mb-4">
+    <%= isEdit ? 'Khi bạn lưu thay đổi, lịch dạy các tuần tới sẽ tự động cập nhật theo.' : 'Tạo lớp học và lịch tuần trước — sau khi tạo xong bạn sẽ quản lý danh sách học sinh ngay bên trong lớp này.' %>
+  </p>
+
+  <% if (error) { %>
+    <div class="alert alert-danger py-2 small">
+      <i class="bi bi-exclamation-circle-fill me-1"></i> <%= error %>
+    </div>
+  <% } %>
+
+  <form action="<%= isEdit ? '/classes/' + cls.id : '/classes' %>" method="POST">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Tên lớp học <span class="text-danger">*</span></label>
+        <input type="text" name="name" class="form-control" value="<%= cls.name %>" placeholder="VD: Hoá 12 - Nhóm Tối T3/T6 hoặc Kèm 1-1 Minh Anh" required autofocus>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Hình thức lớp</label>
+        <select name="class_type" id="class-type-select" class="form-select">
+          <option value="group" <%= cls.class_type === 'group' ? 'selected' : '' %>>Lớp Nhóm (nhiều HS)</option>
+          <option value="one_on_one" <%= cls.class_type === 'one_on_one' ? 'selected' : '' %>>Lớp Kèm 1-1</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Khối / Trình độ</label>
+        <select name="grade" class="form-select">
+          <option value="">-- Chọn --</option>
+          <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
+            <option value="<%= g %>" <%= cls.grade === g ? 'selected' : '' %>><%= g === 'Ôn thi ĐH' ? g : 'Lớp ' + g %></option>
+          <% }) %>
+        </select>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Giá tiền mỗi buổi (VNĐ) <span class="text-danger">*</span></label>
+        <input type="number" name="fee_per_session" class="form-control" value="<%= cls.fee_per_session %>" min="0" step="1000" required>
+        <div class="form-text">Sửa giá bất cứ lúc nào, không ảnh hưởng tháng cũ.</div>
+      </div>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Địa điểm dạy</label>
+        <input type="text" name="location" class="form-control" value="<%= cls.location %>" placeholder="VD: Tại nhà cô / Online / Nhà HS">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Ngày bắt đầu</label>
+        <input type="date" name="start_date" class="form-control" value="<%= cls.start_date %>">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Trạng thái</label>
+        <select name="status" class="form-select">
+          <option value="active" <%= cls.status === 'active' ? 'selected' : '' %>>Đang dạy</option>
+          <option value="paused" <%= cls.status === 'paused' ? 'selected' : '' %>>Tạm dừng</option>
+          <option value="completed" <%= cls.status === 'completed' ? 'selected' : '' %>>Kết thúc</option>
+        </select>
+      </div>
+    </div>
+
+    <hr class="my-4">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+      <div>
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-week text-success me-2"></i>Lịch dạy cố định hằng tuần</h3>
+        <div class="form-text">Lưu lớp xong, các buổi dạy sẽ <strong>tự động hiển thị ngay</strong> trên trang Lịch dạy.</div>
+      </div>
+      <button type="button" id="add-schedule-btn" class="btn btn-sm btn-outline-primary">
+        <i class="bi bi-plus-lg me-1"></i> Thêm buổi/tuần
+      </button>
+    </div>
+
+    <div id="schedule-rows" class="d-flex flex-column gap-2 mb-4">
+      <% schedules.forEach((sc) => { %>
+        <div class="row g-2 align-items-center schedule-row">
+          <div class="col-md-4">
+            <select name="schedule_day" class="form-select">
+              <% DAY_NAMES.forEach((dayLabel, dIdx) => { %>
+                <option value="<%= dIdx %>" <%= Number(sc.day_of_week) === dIdx ? 'selected' : '' %>><%= dayLabel %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <input type="time" name="schedule_start" class="form-control" value="<%= sc.start_time %>" required>
+          </div>
+          <div class="col-md-3">
+            <input type="time" name="schedule_end" class="form-control" value="<%= sc.end_time %>" required>
+          </div>
+          <div class="col-md-2">
+            <button type="button" class="btn btn-outline-danger w-100 remove-schedule-btn" title="Xoá khung giờ">
+              <i class="bi bi-trash"></i>
+            </button>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+
+    <% if (!isEdit && firstStudent) { %>
+      <hr class="my-4">
+      <div class="bg-light border rounded-3 p-3 mb-4">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <h3 class="h6 fw-bold mb-0">
+            <i class="bi bi-person-plus-fill text-primary me-2"></i>Thêm nhanh học sinh đầu tiên (Tuỳ chọn)
+          </h3>
+          <span class="badge bg-white text-muted border fw-normal">Có thể bỏ trống để vào trong lớp thêm sau</span>
+        </div>
+        <div class="row g-2">
+          <div class="col-md-4">
+            <input type="text" name="first_student_name" class="form-control form-control-sm" value="<%= firstStudent.full_name %>" placeholder="Họ và tên học sinh...">
+          </div>
+          <div class="col-md-4">
+            <input type="text" name="first_student_school" class="form-control form-control-sm" value="<%= firstStudent.school %>" placeholder="Trường học (VD: THPT Chu Văn An)">
+          </div>
+          <div class="col-md-4">
+            <input type="text" name="first_student_phone" class="form-control form-control-sm" value="<%= firstStudent.student_phone %>" placeholder="SĐT Học sinh (nếu có)">
+          </div>
+          <div class="col-md-4">
+            <input type="text" name="first_parent_name" class="form-control form-control-sm" value="<%= firstStudent.parent_name %>" placeholder="Tên Phụ huynh (VD: Chị Hương)">
+          </div>
+          <div class="col-md-4">
+            <input type="text" name="first_parent_phone" class="form-control form-control-sm" value="<%= firstStudent.parent_phone %>" placeholder="SĐT Zalo Phụ huynh">
+          </div>
+          <div class="col-md-4">
+            <input type="text" name="first_student_note" class="form-control form-control-sm" value="<%= firstStudent.note %>" placeholder="Ghi chú học lực / mục tiêu...">
+          </div>
+        </div>
+
+        <% if (activeStudents && activeStudents.length > 0) { %>
+          <div class="mt-3 pt-2 border-top">
+            <div class="small text-muted mb-1">Hoặc ghép thêm học sinh đã có từ lớp khác:</div>
+            <div class="d-flex flex-wrap gap-2" style="max-height: 110px; overflow-y: auto;">
+              <% activeStudents.forEach(st => { %>
+                <label class="form-check bg-white border rounded px-2 py-1 d-inline-flex align-items-center gap-2 mb-0 small" style="cursor: pointer;">
+                  <input class="form-check-input m-0" type="checkbox" name="student_ids" value="<%= st.id %>" <%= selectedStudentIds.includes(String(st.id)) ? 'checked' : '' %>>
+                  <span><%= st.full_name %></span>
+                </label>
+              <% }) %>
+            </div>
+          </div>
+        <% } %>
+      </div>
+    <% } %>
+
+    <div class="mb-4">
+      <label class="form-label fw-semibold">Ghi chú lớp học</label>
+      <textarea name="note" class="form-control" rows="2" placeholder="VD: Lớp ôn thi chuyên Hoá, tài liệu bám sát đề sở..."><%= cls.note %></textarea>
+    </div>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-chem px-4">
+        <i class="bi bi-check2-circle me-1"></i> <%= isEdit ? 'Lưu thay đổi & Đồng bộ lịch' : 'Tạo Lớp học & Tiếp tục quản lý HS' %>
+      </button>
+      <a href="<%= isEdit ? '/classes/' + cls.id : '/classes' %>" class="btn btn-outline-secondary">Huỷ</a>
+    </div>
+  </form>
+</div>
+
+<script>
+  (function () {
+    const container = document.getElementById('schedule-rows');
+    const addBtn = document.getElementById('add-schedule-btn');
+
+    function attachRemove(btn) {
+      btn.addEventListener('click', function () {
+        const rows = container.querySelectorAll('.schedule-row');
+        if (rows.length <= 1) {
+          alert('Lớp cần ít nhất 1 khung giờ cố định trong tuần.');
+          return;
+        }
+        btn.closest('.schedule-row').remove();
+      });
+    }
+
+    container.querySelectorAll('.remove-schedule-btn').forEach(attachRemove);
+
+    addBtn.addEventListener('click', function () {
+      const first = container.querySelector('.schedule-row');
+      const clone = first.cloneNode(true);
+      clone.querySelector('select').value = '5';
+      const removeBtn = clone.querySelector('.remove-schedule-btn');
+      attachRemove(removeBtn);
+      container.appendChild(clone);
+    });
+  })();
+</script>

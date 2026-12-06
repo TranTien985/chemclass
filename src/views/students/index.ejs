@@ -1,0 +1,120 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Danh sách Học sinh</h2>
+    <div class="text-muted small">
+      Đang học: <strong><%= counts.active_count %></strong> · Đã nghỉ: <strong><%= counts.inactive_count %></strong>
+    </div>
+  </div>
+  <a href="/students/new" class="btn btn-chem">
+    <i class="bi bi-person-plus-fill me-1"></i> Thêm Học sinh
+  </a>
+</div>
+
+<!-- Bộ lọc & Tìm kiếm -->
+<div class="card-clean p-3 mb-4">
+  <form action="/students" method="GET" class="row g-2 align-items-center">
+    <div class="col-md-5">
+      <div class="input-group">
+        <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
+        <input
+          type="text"
+          name="q"
+          class="form-control"
+          value="<%= filters.q %>"
+          placeholder="Tìm theo tên HS, trường, SĐT HS hoặc SĐT phụ huynh..."
+        >
+      </div>
+    </div>
+    <div class="col-md-3">
+      <select name="status" class="form-select">
+        <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Đang học (<%= counts.active_count %>)</option>
+        <option value="inactive" <%= filters.status === 'inactive' ? 'selected' : '' %>>Đã nghỉ / Lưu trữ (<%= counts.inactive_count %>)</option>
+        <option value="all" <%= filters.status === 'all' ? 'selected' : '' %>>Tất cả (<%= counts.total_count %>)</option>
+      </select>
+    </div>
+    <div class="col-md-2">
+      <select name="grade" class="form-select">
+        <option value="">Tất cả khối</option>
+        <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
+          <option value="<%= g %>" <%= filters.grade === g ? 'selected' : '' %>>Lớp <%= g %></option>
+        <% }) %>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-dark flex-grow-1">Lọc</button>
+      <% if (filters.q || filters.grade || filters.status !== 'active') { %>
+        <a href="/students" class="btn btn-outline-secondary" title="Xoá bộ lọc"><i class="bi bi-x-lg"></i></a>
+      <% } %>
+    </div>
+  </form>
+</div>
+
+<!-- Bảng danh sách -->
+<div class="card-clean overflow-hidden">
+  <% if (students.length === 0) { %>
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-people fs-1 d-block mb-2 opacity-50"></i>
+      <div class="mb-3">Chưa có học sinh nào phù hợp với bộ lọc.</div>
+      <a href="/students/new" class="btn btn-sm btn-chem">
+        <i class="bi bi-person-plus-fill me-1"></i> Thêm học sinh đầu tiên
+      </a>
+    </div>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Học sinh</th>
+            <th>Khối / Trường</th>
+            <th>Phụ huynh & Zalo</th>
+            <th>Số lớp đang học</th>
+            <th>Trạng thái</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% students.forEach(st => { %>
+            <tr>
+              <td>
+                <a href="/students/<%= st.id %>" class="fw-semibold text-decoration-none text-dark">
+                  <%= st.full_name %>
+                </a>
+                <% if (st.student_phone) { %>
+                  <div class="small text-muted"><i class="bi bi-telephone me-1"></i><%= st.student_phone %></div>
+                <% } %>
+              </td>
+              <td>
+                <% if (st.grade) { %>
+                  <span class="badge bg-light text-dark border">Lớp <%= st.grade %></span>
+                <% } %>
+                <div class="small text-muted mt-1"><%= st.school || '—' %></div>
+              </td>
+              <td>
+                <div class="fw-medium"><%= st.parent_name || '—' %></div>
+                <% if (st.parent_phone) { %>
+                  <div class="small text-primary"><%= st.parent_phone %></div>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle px-2 py-1">
+                  <%= st.active_classes_count %> lớp
+                </span>
+              </td>
+              <td>
+                <% if (st.status === 'active') { %>
+                  <span class="badge bg-success-subtle text-success border border-success-subtle">Đang học</span>
+                <% } else { %>
+                  <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Đã nghỉ</span>
+                <% } %>
+              </td>
+              <td class="text-end">
+                <a href="/students/<%= st.id %>" class="btn btn-sm btn-outline-primary me-1">Chi tiết</a>
+                <a href="/students/<%= st.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>

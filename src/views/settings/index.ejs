@@ -1,0 +1,252 @@
+<div class="row g-4">
+  <!-- Cột trái: Thông tin lớp, Ngân hàng & Mẫu tin Zalo -->
+  <div class="col-lg-8">
+    <div class="card-clean p-4">
+      <h2 class="h6 fw-bold mb-3">
+        <i class="bi bi-person-vcard-fill text-success me-2"></i>Thông tin Gia sư & Tài khoản nhận học phí
+      </h2>
+      <p class="text-muted small mb-4">
+        Các thông tin dưới đây sẽ tự động đưa vào phiếu tổng kết học phí và tin nhắn Zalo (phần ngân hàng có thể để trống và bổ sung sau).
+      </p>
+
+      <form action="/settings/profile" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-7">
+            <label class="form-label fw-semibold">Tên lớp / Tên hiển thị Gia sư</label>
+            <input type="text" id="inp-tutor-name" name="tutor_name" class="form-control" value="<%= settings.tutor_name || '' %>" required>
+          </div>
+          <div class="col-md-5">
+            <label class="form-label fw-semibold">Số điện thoại Gia sư</label>
+            <input type="text" name="tutor_phone" class="form-control" value="<%= settings.tutor_phone || '' %>" placeholder="VD: 0987xxxxxx">
+          </div>
+        </div>
+
+        <hr class="my-4">
+        <h3 class="h6 fw-bold mb-3"><i class="bi bi-bank me-2 text-primary"></i>Thông tin Chuyển khoản (Tuỳ chọn)</h3>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-5">
+            <label class="form-label fw-semibold">Tên Ngân hàng</label>
+            <input type="text" id="inp-bank-name" name="bank_name" class="form-control" value="<%= settings.bank_name || '' %>" placeholder="VD: Vietcombank, MB Bank...">
+          </div>
+          <div class="col-md-7">
+            <label class="form-label fw-semibold">Số tài khoản</label>
+            <input type="text" id="inp-bank-no" name="bank_account_no" class="form-control" value="<%= settings.bank_account_no || '' %>" placeholder="Nhập số tài khoản">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Chủ tài khoản (viết hoa không dấu)</label>
+          <input type="text" id="inp-bank-holder" name="bank_account_name" class="form-control" value="<%= settings.bank_account_name || '' %>" placeholder="VD: NGUYEN THI A">
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label fw-semibold">Lời nhắn mặc định cuối phiếu học phí</label>
+          <textarea id="inp-footer-note" name="invoice_footer_note" class="form-control" rows="2"><%= settings.invoice_footer_note || '' %></textarea>
+        </div>
+
+        <hr class="my-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <div>
+            <h3 class="h6 fw-bold mb-0"><i class="bi bi-chat-dots-fill me-2 text-info"></i>Mẫu tin nhắn Zalo gửi phụ huynh</h3>
+            <div class="text-muted small">Gõ chỉnh sửa bên trái — khung Zalo bên phải sẽ hiển thị trực quan ngay lập tức.</div>
+          </div>
+          <button type="button" id="reset-zalo-tpl-btn" class="btn btn-xs btn-outline-secondary py-1 px-2 small">
+            <i class="bi bi-arrow-counterclockwise me-1"></i> Khôi phục mẫu gốc
+          </button>
+        </div>
+
+        <div class="row g-3 align-items-stretch mb-4">
+          <!-- Ô soạn mẫu -->
+          <div class="col-xl-6">
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              <% [
+                ['{loi_chao}', '+ Lời chào PH'],
+                ['{phu_huynh}', '+ Tên PH'],
+                ['{hoc_sinh}', '+ Tên HS'],
+                ['{thang}', '+ Tháng'],
+                ['{chi_tiet_lop}', '+ Chi tiết buổi học'],
+                ['{so_buoi}', '+ Số buổi'],
+                ['{tong_tien}', '+ Tổng tiền'],
+                ['{con_can_dong}', '+ Còn cần đóng'],
+                ['{dong_tong_tien}', '+ Dòng tổng tiền'],
+                ['{link_phieu}', '+ Link phiếu'],
+                ['{ngan_hang}', '+ Ngân hàng'],
+                ['{loi_nhan}', '+ Lời nhắn cuối']
+              ].forEach(([tag, label]) => { %>
+                <button type="button" class="btn btn-xs btn-light border small py-0 px-2 insert-tag-btn" data-tag="<%= tag %>" title="Chèn <%= tag %>">
+                  <%= label %>
+                </button>
+              <% }) %>
+            </div>
+            <textarea id="settings-zalo-template" name="zalo_message_template" class="form-control" rows="10" style="font-size: 0.9rem;"><%= settings.zalo_message_template || defaultZaloTemplate %></textarea>
+          </div>
+
+          <!-- Khung xem trước trực quan như cửa sổ Zalo thật -->
+          <div class="col-xl-6">
+            <div class="zalo-preview-frame h-100">
+              <div class="zalo-preview-header">
+                <span class="zalo-avatar">PH</span>
+                <div class="lh-sm">
+                  <div class="fw-semibold small">Chị Hương (PH em Minh Anh)</div>
+                  <div style="font-size: 0.72rem; opacity: 0.85;">Xem trước tin nhắn khi gửi trên Zalo</div>
+                </div>
+              </div>
+              <div class="zalo-preview-body flex-grow-1">
+                <div class="zalo-bubble">
+                  <div id="settings-zalo-preview-text"></div>
+                  <div class="zalo-bubble-meta"><i class="bi bi-check2-all me-1"></i>Vừa xong · Đã gửi</div>
+                </div>
+              </div>
+              <div class="zalo-preview-footer">
+                <span>Nhập tin nhắn tới Chị Hương...</span>
+                <i class="bi bi-send-fill text-primary"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-chem px-4">
+          <i class="bi bi-save me-1"></i> Lưu cài đặt
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cột phải: Đổi mật khẩu & Sao lưu dữ liệu -->
+  <div class="col-lg-4">
+    <div class="card-clean p-4 mb-4">
+      <h2 class="h6 fw-bold mb-3">
+        <i class="bi bi-shield-lock-fill text-warning me-2"></i>Đổi mật khẩu đăng nhập
+      </h2>
+      <form action="/settings/password" method="POST">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Mật khẩu hiện tại</label>
+          <input type="password" name="current_password" class="form-control" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Mật khẩu mới (ít nhất 6 ký tự)</label>
+          <input type="password" name="new_password" class="form-control" minlength="6" required>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Nhập lại mật khẩu mới</label>
+          <input type="password" name="confirm_password" class="form-control" minlength="6" required>
+        </div>
+
+        <button type="submit" class="btn btn-outline-dark">
+          <i class="bi bi-key-fill me-1"></i> Cập nhật mật khẩu
+        </button>
+      </form>
+    </div>
+
+    <div class="card-clean p-4">
+      <h2 class="h6 fw-bold mb-2">
+        <i class="bi bi-cloud-arrow-down-fill text-info me-2"></i>Sao lưu dữ liệu an toàn
+      </h2>
+      <p class="text-muted small mb-3">
+        Dữ liệu của bạn được lưu trữ an toàn trên MongoDB Atlas. Bạn có thể tải về 1 tệp JSON chứa toàn bộ học sinh, lớp học, điểm danh và học phí bất cứ lúc nào để lưu trữ dự phòng.
+      </p>
+      <a href="/settings/backup" class="btn btn-outline-primary">
+        <i class="bi bi-download me-1"></i> Tải bản sao lưu (.json)
+      </a>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const tplBox = document.getElementById('settings-zalo-template');
+    const previewEl = document.getElementById('settings-zalo-preview-text');
+    const inpBankName = document.getElementById('inp-bank-name');
+    const inpBankNo = document.getElementById('inp-bank-no');
+    const inpBankHolder = document.getElementById('inp-bank-holder');
+    const inpFooterNote = document.getElementById('inp-footer-note');
+    const defaultTpl = <%- JSON.stringify(defaultZaloTemplate) %>;
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatBubbleHtml(text) {
+      return escapeHtml(text).replace(
+        /(https?:\/\/[^\s]+)/g,
+        '<span class="zalo-link-highlight">$1</span>'
+      );
+    }
+
+    function renderLivePreview() {
+      const bankName = inpBankName.value.trim();
+      const bankNo = inpBankNo.value.trim();
+      const bankHolder = inpBankHolder.value.trim().toUpperCase();
+      const footerNote = inpFooterNote.value.trim();
+
+      let bankLine = '';
+      if (bankName && bankNo) {
+        bankLine = '🏦 Chuyển khoản: ' + bankName + ' - ' + bankNo + (bankHolder ? ' (' + bankHolder + ')' : '');
+      }
+
+      const sampleOrigin = window.location.origin || 'https://lophoc.vn';
+      const sampleMap = {
+        '{loi_chao}': 'Dạ chào Chị Hương (phụ huynh em Nguyễn Minh Anh),',
+        '{phu_huynh}': 'Chị Hương',
+        '{hoc_sinh}': 'Nguyễn Minh Anh',
+        '{thang}': '12/2026',
+        '{so_buoi}': '8',
+        '{chi_tiet_lop}': '• Hoá 12 Nhóm Tối: 8 buổi × 150.000đ = 1.200.000đ (Ngày học: 02/12, 05/12, 09/12, 12/12, 16/12, 19/12, 23/12, 26/12)',
+        '{tong_tien}': '1.200.000đ',
+        '{da_dong}': '0đ',
+        '{con_can_dong}': '1.200.000đ',
+        '{dong_tong_tien}': 'Tổng học phí: 1.200.000đ',
+        '{link_phieu}': sampleOrigin + '/p/9f8a7b6c5d4e3f2a',
+        '{ngan_hang}': bankLine,
+        '{loi_nhan}': footerNote
+      };
+
+      let out = tplBox.value || defaultTpl;
+      Object.keys(sampleMap).forEach((k) => {
+        out = out.split(k).join(sampleMap[k]);
+      });
+
+      const cleaned = out
+        .split(/\r?\n/)
+        .map((l) => l.trimEnd())
+        .filter((l, i, arr) => l.trim() !== '' || (i > 0 && arr[i - 1].trim() !== ''))
+        .join('\n')
+        .trim();
+
+      previewEl.innerHTML = formatBubbleHtml(cleaned);
+    }
+
+    document.querySelectorAll('.insert-tag-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.dataset.tag;
+        const start = tplBox.selectionStart ?? tplBox.value.length;
+        const end = tplBox.selectionEnd ?? tplBox.value.length;
+        tplBox.value = tplBox.value.slice(0, start) + tag + tplBox.value.slice(end);
+        tplBox.focus();
+        tplBox.setSelectionRange(start + tag.length, start + tag.length);
+        renderLivePreview();
+      });
+    });
+
+    document.getElementById('reset-zalo-tpl-btn').addEventListener('click', () => {
+      tplBox.value = defaultTpl;
+      renderLivePreview();
+    });
+
+    [tplBox, inpBankName, inpBankNo, inpBankHolder, inpFooterNote].forEach((el) => {
+      el.addEventListener('input', renderLivePreview);
+    });
+
+    renderLivePreview();
+  })();
+</script>

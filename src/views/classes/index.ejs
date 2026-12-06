@@ -1,0 +1,117 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Danh sách Lớp học</h2>
+    <div class="text-muted small">Hỗ trợ tuỳ chỉnh lớp kèm 1-1 hoặc lớp nhóm nhiều học sinh, giá từng buổi linh hoạt.</div>
+  </div>
+  <a href="/classes/new" class="btn btn-chem">
+    <i class="bi bi-journal-plus me-1"></i> Tạo Lớp mới
+  </a>
+</div>
+
+<!-- Bộ lọc -->
+<div class="card-clean p-3 mb-4">
+  <form action="/classes" method="GET" class="row g-2 align-items-center">
+    <div class="col-md-4">
+      <select name="type" class="form-select">
+        <option value="all" <%= filters.type === 'all' ? 'selected' : '' %>>Tất cả loại lớp (1-1 & Nhóm)</option>
+        <option value="one_on_one" <%= filters.type === 'one_on_one' ? 'selected' : '' %>>Chỉ lớp Kèm 1-1</option>
+        <option value="group" <%= filters.type === 'group' ? 'selected' : '' %>>Chỉ lớp Nhóm</option>
+      </select>
+    </div>
+    <div class="col-md-4">
+      <select name="status" class="form-select">
+        <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Đang dạy</option>
+        <option value="paused" <%= filters.status === 'paused' ? 'selected' : '' %>>Tạm dừng</option>
+        <option value="completed" <%= filters.status === 'completed' ? 'selected' : '' %>>Đã kết thúc</option>
+        <option value="all" <%= filters.status === 'all' ? 'selected' : '' %>>Tất cả trạng thái</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-dark flex-grow-1">Lọc</button>
+      <% if (filters.type !== 'all' || filters.status !== 'active') { %>
+        <a href="/classes" class="btn btn-outline-secondary" title="Xoá bộ lọc"><i class="bi bi-x-lg"></i></a>
+      <% } %>
+    </div>
+  </form>
+</div>
+
+<!-- Danh sách lớp -->
+<% if (classes.length === 0) { %>
+  <div class="card-clean text-center py-5 text-muted">
+    <i class="bi bi-journal-bookmark fs-1 d-block mb-2 opacity-50"></i>
+    <div class="mb-3">Chưa có lớp học nào.</div>
+    <a href="/classes/new" class="btn btn-sm btn-chem">
+      <i class="bi bi-plus-lg me-1"></i> Tạo lớp học đầu tiên
+    </a>
+  </div>
+<% } else { %>
+  <div class="row g-3">
+    <% classes.forEach(cls => { %>
+      <div class="col-md-6 col-xl-4">
+        <div class="card-clean p-4 h-100 d-flex flex-column" style="border-top: 3px solid <%= cls.class_type === 'one_on_one' ? '#0ea5e9' : '#2563eb' %>;">
+          <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+            <div>
+              <span class="badge <%= cls.class_type === 'one_on_one' ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' %> mb-1">
+                <%= cls.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp Nhóm' %>
+              </span>
+              <% if (cls.grade) { %>
+                <span class="badge bg-white text-secondary border mb-1">Khối <%= cls.grade %></span>
+              <% } %>
+            </div>
+            <% if (cls.status === 'active') { %>
+              <span class="badge bg-success-subtle text-success border border-success-subtle">Đang dạy</span>
+            <% } else if (cls.status === 'paused') { %>
+              <span class="badge bg-warning-subtle text-warning-emphasis border">Tạm dừng</span>
+            <% } else { %>
+              <span class="badge bg-secondary-subtle text-secondary border">Đã kết thúc</span>
+            <% } %>
+          </div>
+
+          <h3 class="h5 fw-bold mb-1">
+            <a href="/classes/<%= cls.id %>" class="text-decoration-none text-dark"><%= cls.name %></a>
+          </h3>
+          <% if (cls.location) { %>
+            <div class="small text-muted mb-3"><i class="bi bi-geo-alt text-primary me-1"></i><%= cls.location %></div>
+          <% } else { %>
+            <div class="mb-2"></div>
+          <% } %>
+
+          <div class="row g-2 mb-3">
+            <div class="col-6">
+              <div class="bg-white bg-opacity-75 border rounded-3 p-2">
+                <div class="text-muted" style="font-size: 0.72rem;">Học phí / buổi</div>
+                <div class="fw-bold text-primary"><%= formatVND(cls.fee_per_session) %></div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="bg-white bg-opacity-75 border rounded-3 p-2">
+                <div class="text-muted" style="font-size: 0.72rem;">Sĩ số hiện tại</div>
+                <div class="fw-bold text-dark"><%= cls.student_count %> học sinh</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mb-3 small">
+            <span class="text-muted">Lịch tuần:</span>
+            <% if (cls.schedules.length === 0) { %>
+              <span class="text-muted fst-italic">Chưa đặt lịch cố định</span>
+            <% } else { %>
+              <div class="mt-1 d-flex flex-wrap gap-1">
+                <% cls.schedules.forEach(sc => { %>
+                  <span class="badge bg-white text-dark border fw-medium">
+                    <%= DAY_NAMES[sc.day_of_week] %> (<%= sc.start_time %>–<%= sc.end_time %>)
+                  </span>
+                <% }) %>
+              </div>
+            <% } %>
+          </div>
+
+          <div class="mt-auto pt-3 border-top d-flex gap-2">
+            <a href="/classes/<%= cls.id %>" class="btn btn-sm btn-chem flex-grow-1">Quản lý lớp & HS</a>
+            <a href="/classes/<%= cls.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } %>

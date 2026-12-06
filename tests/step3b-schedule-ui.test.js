@@ -1,0 +1,177 @@
+const http = require('node:http');
+const { test, before, after } = require('node:test');
+const assert = require('node:assert/strict');
+
+process.env.SESSION_SECRET = 'test_secret_step3b';
+process.env.NODE_ENV = 'test';
+
+const { startTestMongo, stopTestMongo } = require('./helpers/mongoTestHelper');
+const app = require('../src/app');
+const db = require('../src/config/db');
+const { Student, Class, Enrollment, Session, Attendance } = db.models;
+
+let server;
+let baseUrl;
+let cookieJar = '';
+
+function updateCookies(resHeaders) {
+  const setCookie = resHeaders['set-cookie'];
+  if (!setCookie) return;
+  const map = new Map();
+  if (cookieJar) {
+    for (const part of cookieJar.split('; ')) {
+      const [k, v] = part.split('=');
+      if (k) map.set(k, v);
+    }
+  }
+  for (const raw of setCookie) {
+    const pair = raw.split(';')[0];
+    const [k, v] = pair.split('=');
+    if (v === '') map.delete(k);
+    else map.set(k, v);
+  }
+  cookieJar = Array.from(map.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
+}
+
+function request(method, urlPath, formPairs = null) {
+  return new Promise((resolve, reject) => {
+    const payload = formPairs
+      ? new URLSearchParams(formPairs).toString()
+      : null;
+    const headers = {};
+    if (cookieJar) headers['Cookie'] = cookieJar;
+    if (payload) {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Length'] = Buffer.byteLength(payload);
+    }
+
+    const req = http.request(`${baseUrl}${urlPath}`, { method, headers }, (res) => {
+      updateCookies(res.headers);
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => {
+        resolve({
+          status: res.statusCode,
+          headers: res.headers,
+          body: Buffer.concat(chunks).toString('utf8')
+        });
+      });
+    });
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function extractCsrf(html) {
+  const m = html.match(/name="_csrf"\s+value="([^"]+)"/);
+  return m ? m[1] : '';
+}
+
+before(async () => {
+  await startTestMongo();
+  await new Promise((resolve) => {
+    server = app.listen(0, '127.0.0.1', () => {
+      const addr = server.address();
+      baseUrl = `http://127.0.0.1:${addr.port}`;
+      resolve();
+    });
+  });
+
+  const setupPage = await request('GET', '/setup');
+  await request('POST', '/setup', {
+    _csrf: extractCsrf(setupPage.body),
+    display_name: 'Lớp Hoá Cô Minh',
+    username: 'cominh',
+    password: 'password123',
+    confirm_password: 'password123'
+  });
+});
+
+after(async () => {
+  if (server) {
+    await new Promise((resolve) => server.close(resolve));
+  }
+  await stopTestMongo();
+});
+
+test('1. Sinh lịch qua web, xem tuần/tháng, điểm danh buổi học và báo nghỉ', async () => {
+  const st1Doc = await Student.create({
+    full_name: 'Nguyễn An',
+    parent_phone: '0911111111',
+    status: 'active'
+  });
+  const st2Doc = await Student.create({
+    full_name: 'Trần Bình',
+    parent_phone: '0922222222',
+    status: 'active'
+  });
+  const clsDoc = await Class.create({
+    name: 'Hoá 11 Nhóm Tối',
+    class_type: 'group',
+    grade: '11',
+    fee_per_session: 150000,
+    start_date: '2026-12-01',
+    status: 'active',
+    schedules: [{ day_of_week: 3, start_time: '18:00', end_time: '19:30' }]
+  });
+  await Enrollment.create([
+    { class_id: clsDoc._id, student_id: st1Doc._id, joined_date: '2026-12-01', status: 'active' },
+    { class_id: clsDoc._id, student_id: st2Doc._id, joined_date: '2026-12-01', status: 'active' }
+  ]);
+
+  const st1 = String(st1Doc._id);
+  const st2 = String(st2Doc._id);
+  const clsId = String(clsDoc._id);
+
+  // Mở trang lịch tuần
+  const schedPage = await request('GET', '/schedule?view=week&date=2026-12-02');
+  assert.equal(schedPage.status, 200);
+  const csrf = extractCsrf(schedPage.body);
+
+  // Sinh lịch tháng 12/2026
+  const genRes = await request('POST', '/schedule/generate', {
+    _csrf: csrf,
+    from_date: '2026-12-01',
+    to_date: '2026-12-31',
+    class_id: clsId,
+    redirect_to: '/schedule?view=month&month=2026-12'
+  });
+  assert.equal(genRes.status, 302);
+
+  // Xem chế độ tháng
+  const monthPage = await request('GET', '/schedule?view=month&month=2026-12');
+  assert.equal(monthPage.status, 200);
+  assert.match(monthPage.body, /Hoá 11 Nhóm Tối/);
+
+  // Lấy buổi đầu tiên (2026-12-02 là Thứ 4, dow=3)
+  const sessionRow = await Session.findOne({
+    class_id: clsId,
+    session_date: '2026-12-02'
+  }).lean();
+  assert.ok(sessionRow);
+
+  const sessionPage = await request('GET', `/schedule/sessions/${sessionRow._id}`);
+  assert.equal(sessionPage.status, 200);
+  assert.match(sessionPage.body, /Nguyễn An/);
+  assert.match(sessionPage.body, /Trần Bình/);
+
+  // Lưu điểm danh: An có mặt, Bình vắng
+  const saveRes = await request('POST', `/schedule/sessions/${sessionRow._id}/attendance`, [
+    ['_csrf', extractCsrf(sessionPage.body)],
+    ['student_ids', st1],
+    [`status_${st1}`, 'present'],
+    ['student_ids', st2],
+    [`status_${st2}`, 'absent'],
+    [`note_${st2}`, 'Nghỉ ốm'],
+    ['topic', 'Cân bằng phương trình hoá học'],
+    ['fee_snapshot', '150000']
+  ]);
+  assert.equal(saveRes.status, 302);
+
+  const att1 = await Attendance.findOne({ session_id: sessionRow._id, student_id: st1 }).lean();
+  const att2 = await Attendance.findOne({ session_id: sessionRow._id, student_id: st2 }).lean();
+  assert.equal(att1.status, 'present');
+  assert.equal(att2.status, 'absent');
+  assert.equal(att2.note, 'Nghỉ ốm');
+});

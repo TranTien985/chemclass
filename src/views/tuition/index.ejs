@@ -1,0 +1,777 @@
+<!-- Thanh điều khiển trên cùng -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Tổng kết Học phí Tháng & Gửi Zalo</h2>
+    <div class="text-muted small">
+      Chỉ tính buổi học sinh <strong>Có mặt</strong>. Học sinh vắng hoặc buổi huỷ được tính 0đ.
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <form action="/tuition" method="GET" class="d-flex align-items-center gap-2 m-0">
+      <a href="/tuition?month=<%= monthInfo.prevMonth %>" class="btn btn-sm btn-outline-secondary" title="Tháng trước">
+        <i class="bi bi-chevron-left"></i>
+      </a>
+      <input type="month" name="month" class="form-control form-control-sm" value="<%= monthKey %>" onchange="this.form.submit()" style="width: 155px;">
+      <a href="/tuition?month=<%= monthInfo.nextMonth %>" class="btn btn-sm btn-outline-secondary" title="Tháng sau">
+        <i class="bi bi-chevron-right"></i>
+      </a>
+    </form>
+
+    <form action="/tuition/summarize" method="POST" class="m-0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="month_key" value="<%= monthKey %>">
+      <button type="submit" class="btn btn-chem">
+        <i class="bi bi-calculator me-1"></i> Tổng kết tháng <%= monthKey %>
+      </button>
+    </form>
+
+    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#templateModal">
+      <i class="bi bi-chat-square-text me-1"></i> Mẫu tin Zalo
+    </button>
+
+    <% if (invoices.length > 0) { %>
+      <a href="/tuition/export?month=<%= monthKey %>" class="btn btn-outline-success">
+        <i class="bi bi-file-earmark-excel me-1"></i> Xuất Excel
+      </a>
+
+      <form action="/tuition/lock-month" method="POST" class="m-0">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="month_key" value="<%= monthKey %>">
+        <input type="hidden" name="lock" value="<%= summary.allLocked ? '0' : '1' %>">
+        <button type="submit" class="btn <%= summary.allLocked ? 'btn-warning' : 'btn-outline-dark' %>" title="<%= summary.allLocked ? 'Mở khoá để cho phép sửa điểm danh / tổng kết lại' : 'Khoá sổ tháng để tránh sửa nhầm số liệu' %>">
+          <i class="bi <%= summary.allLocked ? 'bi-unlock-fill' : 'bi-lock-fill' %> me-1"></i>
+          <%= summary.allLocked ? 'Mở khoá tháng' : 'Khoá sổ tháng' %>
+        </button>
+      </form>
+    <% } %>
+  </div>
+</div>
+
+<% if (summary.plannedSessionsCount > 0) { %>
+  <div class="alert alert-warning small shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
+    <div>
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>
+      Tháng <strong><%= monthKey %></strong> vẫn còn <strong><%= summary.plannedSessionsCount %></strong> buổi học chưa điểm danh. Các buổi chưa điểm danh chưa được tính vào học phí.
+    </div>
+    <a href="/schedule?view=month&month=<%= monthKey %>" class="btn btn-xs btn-outline-dark py-1 px-2 small">
+      Đi tới Lịch để điểm danh
+    </a>
+  </div>
+<% } %>
+
+<!-- 4 Thẻ thống kê tháng -->
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Tổng học phí tháng</div>
+        <div class="fs-4 fw-bold"><%= formatVND(summary.totalBilled) %></div>
+        <small class="text-muted"><%= summary.totalSessions %> lượt buổi học</small>
+      </div>
+      <span class="stat-icon bg-primary bg-opacity-10 text-primary">
+        <i class="bi bi-receipt-cutoff"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Đã thu</div>
+        <div class="fs-4 fw-bold text-success"><%= formatVND(summary.totalCollected) %></div>
+        <small class="text-muted"><%= summary.paidCount %>/<%= summary.invoiceCount %> học sinh xong</small>
+      </div>
+      <span class="stat-icon bg-success bg-opacity-10 text-success">
+        <i class="bi bi-check-circle-fill"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Còn phải thu</div>
+        <div class="fs-4 fw-bold text-danger"><%= formatVND(summary.totalUnpaid) %></div>
+        <small class="text-muted"><%= summary.unpaidCount %> học sinh chưa xong</small>
+      </div>
+      <span class="stat-icon bg-danger bg-opacity-10 text-danger">
+        <i class="bi bi-exclamation-circle-fill"></i>
+      </span>
+    </div>
+  </div>
+
+  <div class="col-md-3">
+    <div class="card-clean stat-card">
+      <div>
+        <div class="text-muted small mb-1">Trạng thái sổ tháng</div>
+        <div class="fs-5 fw-bold">
+          <% if (invoices.length === 0) { %>
+            Chưa tổng kết
+          <% } else if (summary.allLocked) { %>
+            <span class="text-warning-emphasis">Đã khoá sổ</span>
+          <% } else { %>
+            <span class="text-info-emphasis">Đang mở</span>
+          <% } %>
+        </div>
+        <small class="text-muted">Đã chốt <%= summary.completedSessionsCount %> buổi dạy</small>
+      </div>
+      <span class="stat-icon bg-info bg-opacity-10 text-info">
+        <i class="bi bi-shield-check"></i>
+      </span>
+    </div>
+  </div>
+</div>
+
+<!-- Bảng danh sách phiếu học phí -->
+<div class="card-clean overflow-hidden">
+  <% if (invoices.length === 0) { %>
+    <div class="text-center py-5 text-muted">
+      <i class="bi bi-receipt fs-1 d-block mb-2 opacity-50"></i>
+      <div class="mb-2">Tháng <strong><%= monthKey %></strong> chưa có phiếu học phí nào.</div>
+      <p class="small mb-3">Sau khi điểm danh các buổi dạy trong tháng, hãy bấm nút bên dưới để tự động tổng hợp tiền học cho từng học sinh.</p>
+      <form action="/tuition/summarize" method="POST" class="d-inline">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <input type="hidden" name="month_key" value="<%= monthKey %>">
+        <button type="submit" class="btn btn-chem">
+          <i class="bi bi-calculator me-1"></i> Tổng kết học phí tháng <%= monthKey %>
+        </button>
+      </form>
+    </div>
+  <% } else { %>
+    <!-- Thanh lọc nhanh tức thì theo trạng thái & tìm tên trên bảng -->
+    <div class="p-3 border-bottom bg-white bg-opacity-50 d-flex flex-wrap align-items-center justify-content-between gap-2">
+      <div class="d-flex flex-wrap gap-1" role="group" aria-label="Bộ lọc trạng thái phiếu">
+        <button type="button" class="filter-pill-btn active" data-tuition-filter="all">
+          Tất cả (<%= invoices.length %>)
+        </button>
+        <button type="button" class="filter-pill-btn" data-tuition-filter="unpaid">
+          Chưa đóng (<%= summary.unpaidCount %>)
+        </button>
+        <button type="button" class="filter-pill-btn" data-tuition-filter="paid">
+          Đã đóng (<%= summary.paidCount %>)
+        </button>
+      </div>
+      <div style="min-width: 240px;">
+        <input
+          type="search"
+          id="tuition-quick-search"
+          class="form-control form-control-sm"
+          placeholder="Lọc nhanh tên HS, phụ huynh, SĐT..."
+          aria-label="Lọc nhanh học sinh trong bảng học phí"
+        >
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Học sinh & Phụ huynh</th>
+            <th>Chi tiết buổi học</th>
+            <th>Tổng tiền</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="tuition-table-body">
+          <% invoices.forEach(inv => { %>
+            <tr
+              class="tuition-invoice-row"
+              data-pay-status="<%= inv.payment_status %>"
+              data-zalo-sent="<%= inv.zalo_sent_at ? '1' : '0' %>"
+              data-search-text="<%= (inv.student_name + ' ' + (inv.parent_name || '') + ' ' + (inv.parent_phone || '')).toLowerCase() %>"
+            >
+              <td>
+                <a href="/students/<%= inv.student_id %>" class="fw-semibold text-decoration-none text-dark">
+                  <%= inv.student_name %>
+                </a>
+                <% if (inv.is_locked) { %>
+                  <i class="bi bi-lock-fill text-warning ms-1" title="Phiếu đã khoá sổ"></i>
+                <% } %>
+                <div class="small text-muted">
+                  PH: <%= inv.parent_name || '—' %>
+                  <% if (inv.parent_phone) { %>
+                    · <span class="text-primary fw-medium"><%= inv.parent_phone %></span>
+                  <% } else { %>
+                    · <span class="text-danger">Chưa có SĐT</span>
+                  <% } %>
+                </div>
+              </td>
+
+              <td class="small">
+                <% inv.items.forEach(it => { %>
+                  <div class="mb-1">
+                    <strong><%= it.class_name_snapshot %>:</strong>
+                    <%= it.sessions_count %> buổi × <%= formatVND(it.unit_price) %> = <strong><%= formatVND(it.subtotal) %></strong>
+                  </div>
+                <% }) %>
+                <% if (inv.note) { %>
+                  <div class="text-muted fst-italic"><i class="bi bi-sticky me-1"></i><%= inv.note %></div>
+                <% } %>
+              </td>
+
+              <td>
+                <div class="fw-bold fs-6 text-dark"><%= formatVND(inv.total_amount) %></div>
+                <div class="small text-muted"><%= inv.total_sessions %> buổi</div>
+              </td>
+
+              <td class="text-end">
+                <div class="d-inline-flex flex-wrap justify-content-end align-items-center gap-2">
+                  <!-- Nút Gửi Zalo (tích hợp trạng thái đã gửi/chưa gửi ngay trên nút) -->
+                  <button
+                    type="button"
+                    class="btn btn-sm <%= inv.zalo_sent_at ? 'btn-outline-primary' : 'btn-primary' %> open-zalo-btn"
+                    data-invoice-id="<%= inv.id %>"
+                    data-student-name="<%= inv.student_name %>"
+                    data-parent-name="<%= inv.parent_name || '' %>"
+                    data-parent-phone="<%= inv.parent_phone || '' %>"
+                    data-zalo-url="<%= inv.zalo_chat_url %>"
+                    data-zalo-msg="<%= inv.zalo_message %>"
+                    data-generated-msg="<%= inv.generated_zalo_message %>"
+                    data-has-custom="<%= inv.has_custom_zalo ? '1' : '0' %>"
+                    data-public-url="<%= inv.public_url %>"
+                    title="<%= inv.zalo_sent_at ? 'Đã gửi lúc ' + inv.zalo_sent_at + ' — Bấm để xem hoặc gửi lại' : 'Mở form tin nhắn & gửi qua Zalo' %>"
+                  >
+                    <i class="bi <%= inv.zalo_sent_at ? 'bi-check2' : 'bi-send-fill' %> me-1"></i>
+                    <span><%= inv.zalo_sent_at ? 'Đã gửi Zalo' : 'Gửi Zalo' %></span>
+                  </button>
+
+                  <!-- Link xem phiếu công khai -->
+                  <a href="/p/<%= inv.share_token %>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-secondary" title="Xem phiếu phụ huynh sẽ thấy">
+                    <i class="bi bi-receipt"></i>
+                  </a>
+
+                  <!-- Nút Đã đóng 1 chạm (hoặc trạng thái Đã đóng + Hoàn tác nếu bấm nhầm) -->
+                  <% if (inv.payment_status !== 'paid') { %>
+                    <form action="/tuition/invoices/<%= inv.id %>/pay-full" method="POST" class="m-0 d-inline">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="month_key" value="<%= monthKey %>">
+                      <input type="hidden" name="payment_method" value="transfer">
+                      <button type="submit" class="btn btn-sm btn-success" title="Đánh dấu đã đóng học phí">
+                        <i class="bi bi-check2-circle me-1"></i> Đã đóng
+                      </button>
+                    </form>
+                  <% } else { %>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle py-2 px-3">
+                      <i class="bi bi-check-circle-fill me-1"></i> Đã đóng
+                    </span>
+                    <form action="/tuition/invoices/<%= inv.id %>/reset-payment" method="POST" class="m-0 d-inline" title="Hoàn tác về chưa đóng">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <input type="hidden" name="month_key" value="<%= monthKey %>">
+                      <button type="submit" class="btn btn-sm btn-light border text-muted" aria-label="Hoàn tác trạng thái chưa đóng">
+                        <i class="bi bi-arrow-counterclockwise"></i>
+                      </button>
+                    </form>
+                  <% } %>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- Modal Chỉnh Mẫu tin nhắn Zalo chung -->
+<div class="modal fade" id="templateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <form action="/tuition/zalo-template" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="month_key" value="<%= monthKey %>">
+      <input type="hidden" name="reset_default" id="tpl-reset-flag" value="0">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-chat-square-text-fill text-primary me-2"></i>Tuỳ chỉnh Mẫu tin nhắn Zalo chung
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 align-items-stretch">
+          <div class="col-lg-6">
+            <p class="text-muted small mb-2">
+              Mẫu áp dụng chung cho tất cả học sinh. Bấm các nút bên dưới để chèn thông tin tự động:
+            </p>
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              <% [
+                ['{loi_chao}', '+ Lời chào PH'],
+                ['{phu_huynh}', '+ Tên PH'],
+                ['{hoc_sinh}', '+ Tên HS'],
+                ['{thang}', '+ Tháng'],
+                ['{chi_tiet_lop}', '+ Chi tiết buổi học'],
+                ['{so_buoi}', '+ Số buổi'],
+                ['{tong_tien}', '+ Tổng tiền'],
+                ['{con_can_dong}', '+ Còn cần đóng'],
+                ['{dong_tong_tien}', '+ Dòng tổng tiền'],
+                ['{link_phieu}', '+ Link phiếu'],
+                ['{ngan_hang}', '+ Ngân hàng'],
+                ['{loi_nhan}', '+ Lời nhắn cuối']
+              ].forEach(([tag, label]) => { %>
+                <button type="button" class="btn btn-xs btn-light border small py-0 px-2 modal-insert-tag-btn" data-tag="<%= tag %>" title="Chèn <%= tag %>">
+                  <%= label %>
+                </button>
+              <% }) %>
+            </div>
+            <textarea id="modal-zalo-template" name="zalo_message_template" class="form-control" rows="10" style="font-size: 0.9rem;"><%= zaloTemplate %></textarea>
+          </div>
+
+          <div class="col-lg-6">
+            <div class="zalo-preview-frame h-100">
+              <div class="zalo-preview-header">
+                <span class="zalo-avatar">PH</span>
+                <div class="lh-sm">
+                  <div class="fw-semibold small">Chị Hương (PH em Minh Anh)</div>
+                  <div style="font-size: 0.72rem; opacity: 0.85;">Xem trước tin nhắn mẫu trên Zalo</div>
+                </div>
+              </div>
+              <div class="zalo-preview-body flex-grow-1">
+                <div class="zalo-bubble">
+                  <div id="modal-tpl-preview-text"></div>
+                  <div class="zalo-bubble-meta"><i class="bi bi-check2-all me-1"></i>Vừa xong · Đã gửi</div>
+                </div>
+              </div>
+              <div class="zalo-preview-footer">
+                <span>Nhập tin nhắn tới Chị Hương...</span>
+                <i class="bi bi-send-fill text-primary"></i>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <button type="button" id="btn-restore-default-tpl" class="btn btn-outline-secondary btn-sm">
+          <i class="bi bi-arrow-counterclockwise me-1"></i> Khôi phục mẫu mặc định
+        </button>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+          <button type="submit" class="btn btn-chem">
+            <i class="bi bi-save me-1"></i> Lưu mẫu tin chung
+          </button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Gửi Zalo bán tự động (kèm khung xem trước Zalo thực tế) -->
+<div class="modal fade" id="zaloModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-xl">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-chat-dots-fill text-primary me-2"></i>Gửi tin nhắn Zalo — <span id="zalo-student-name"></span>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div id="zalo-no-phone-warn" class="alert alert-warning small d-none">
+          <i class="bi bi-exclamation-triangle-fill me-1"></i>
+          Học sinh này chưa có <strong>Số điện thoại phụ huynh</strong>. Bạn vẫn có thể sửa/lưu và copy nội dung bên dưới, hoặc cập nhật SĐT trong hồ sơ học sinh.
+        </div>
+
+        <div class="row g-3 align-items-stretch">
+          <!-- Cột trái: Ô chỉnh sửa -->
+          <div class="col-lg-6 d-flex flex-column">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <label class="form-label fw-semibold small mb-0">
+                1. Chỉnh sửa nội dung (nếu cần):
+                <span id="zalo-custom-indicator" class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1 d-none">Sửa riêng</span>
+              </label>
+              <button type="button" id="btn-reset-student-msg" class="btn btn-xs btn-outline-secondary py-0 px-2 small">
+                <i class="bi bi-arrow-counterclockwise me-1"></i> Đặt lại mẫu chung
+              </button>
+            </div>
+
+            <textarea id="zalo-message-box" class="form-control flex-grow-1 mb-2" rows="10" style="font-size: 0.92rem;"></textarea>
+
+            <div class="small text-muted">
+              Link phiếu riêng của học sinh: <a id="zalo-public-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            </div>
+          </div>
+
+          <!-- Cột phải: Hiển thị trực quan bong bóng chat Zalo -->
+          <div class="col-lg-6">
+            <div class="small fw-semibold mb-2">2. Xem trước hiển thị thực tế khi gửi trên Zalo:</div>
+            <div class="zalo-preview-frame">
+              <div class="zalo-preview-header">
+                <span class="zalo-avatar">PH</span>
+                <div class="lh-sm">
+                  <div class="fw-semibold small" id="zalo-preview-recipient">Phụ huynh</div>
+                  <div style="font-size: 0.72rem; opacity: 0.85;" id="zalo-preview-phone">Zalo Chat</div>
+                </div>
+              </div>
+              <div class="zalo-preview-body">
+                <div class="zalo-bubble">
+                  <div id="zalo-student-preview-text"></div>
+                  <div class="zalo-bubble-meta"><i class="bi bi-check2-all me-1"></i>Vừa xong · Đã gửi</div>
+                </div>
+              </div>
+              <div class="zalo-preview-footer">
+                <span>Nhấn Ctrl + V vào đây trên Zalo rồi Enter để gửi</span>
+                <i class="bi bi-send-fill text-primary"></i>
+              </div>
+            </div>
+            <div id="zalo-copy-status" class="text-success small fw-semibold mt-2 d-none"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <div class="d-flex flex-wrap gap-2">
+          <button type="button" id="btn-save-student-msg" class="btn btn-outline-dark">
+            <i class="bi bi-floppy me-1"></i> Lưu nội dung này
+          </button>
+          <button type="button" id="btn-copy-only" class="btn btn-outline-secondary">
+            <i class="bi bi-clipboard me-1"></i> Copy nội dung
+          </button>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+          <a id="btn-copy-and-open-zalo" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary">
+            <i class="bi bi-send-fill me-1"></i> Copy & Mở Zalo phụ huynh
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Thu tiền chi tiết / Đóng một phần -->
+<div class="modal fade" id="paymentModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form id="payment-form" action="" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="month_key" value="<%= monthKey %>">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">Cập nhật thanh toán — <span id="pay-student-name"></span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="mb-3 small text-muted">
+          Tổng học phí phải thu: <strong id="pay-total-display" class="text-dark"></strong>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Số tiền đã đóng (VNĐ)</label>
+          <input type="number" name="paid_amount" id="pay-amount-input" class="form-control" min="0" step="1000" required>
+        </div>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Hình thức</label>
+          <select name="payment_method" id="pay-method-select" class="form-select">
+            <option value="transfer">Chuyển khoản</option>
+            <option value="cash">Tiền mặt</option>
+          </select>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold">Ghi chú</label>
+          <input type="text" name="note" id="pay-note-input" class="form-control" placeholder="VD: Mẹ chuyển khoản ngày 02/01...">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+        <button type="submit" class="btn btn-chem">Lưu thanh toán</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    const csrfToken = '<%= csrfToken %>';
+    const monthKey = '<%= monthKey %>';
+
+    let currentZaloBtn = null;
+    let currentZaloInvoiceId = null;
+    const zaloModalEl = document.getElementById('zaloModal');
+    const zaloModal = bootstrap.Modal.getOrCreateInstance(zaloModalEl);
+    const msgBox = document.getElementById('zalo-message-box');
+    const studentPreviewEl = document.getElementById('zalo-student-preview-text');
+    const copyStatus = document.getElementById('zalo-copy-status');
+    const customIndicator = document.getElementById('zalo-custom-indicator');
+    const openZaloLink = document.getElementById('btn-copy-and-open-zalo');
+    const noPhoneWarn = document.getElementById('zalo-no-phone-warn');
+    const pubLinkEl = document.getElementById('zalo-public-link');
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    function formatBubbleHtml(text) {
+      return escapeHtml(text).replace(
+        /(https?:\/\/[^\s]+)/g,
+        '<span class="zalo-link-highlight">$1</span>'
+      );
+    }
+
+    function updateStudentBubblePreview() {
+      studentPreviewEl.innerHTML = formatBubbleHtml(msgBox.value);
+    }
+
+    msgBox.addEventListener('input', updateStudentBubblePreview);
+
+    function showStatusMessage(text) {
+      copyStatus.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + text;
+      copyStatus.classList.remove('d-none');
+    }
+
+    function syncCustomStateUI(invoiceId, isCustom, newMsg) {
+      if (isCustom) {
+        customIndicator.classList.remove('d-none');
+      } else {
+        customIndicator.classList.add('d-none');
+      }
+      const rowBadge = document.querySelector(`[data-custom-badge="${invoiceId}"]`);
+      if (rowBadge) {
+        rowBadge.classList.toggle('d-none', !isCustom);
+      }
+      if (currentZaloBtn) {
+        currentZaloBtn.dataset.hasCustom = isCustom ? '1' : '0';
+        currentZaloBtn.dataset.zaloMsg = newMsg;
+      }
+    }
+
+    async function copyTextToClipboard(text) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        msgBox.select();
+        document.execCommand('copy');
+      }
+    }
+
+    async function saveStudentCustomMessage(invoiceId, resetToTemplate = false) {
+      if (!invoiceId || !currentZaloBtn) return;
+      const generated = currentZaloBtn.dataset.generatedMsg || '';
+      const currentText = msgBox.value.trim();
+      const shouldReset = resetToTemplate || currentText === generated.trim();
+
+      try {
+        await fetch(`/tuition/invoices/${invoiceId}/zalo-message`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Accept': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: new URLSearchParams({
+            month_key: monthKey,
+            reset_to_template: shouldReset ? '1' : '0',
+            custom_message: shouldReset ? '' : currentText
+          }).toString()
+        });
+        const finalMsg = shouldReset ? generated : currentText;
+        if (resetToTemplate) {
+          msgBox.value = generated;
+          updateStudentBubblePreview();
+        }
+        syncCustomStateUI(invoiceId, !shouldReset, finalMsg);
+      } catch (_) {}
+    }
+
+    async function markZaloSent(invoiceId) {
+      if (!invoiceId || !currentZaloBtn) return;
+      const generated = (currentZaloBtn.dataset.generatedMsg || '').trim();
+      const currentText = msgBox.value.trim();
+      const customPayload = currentText !== generated ? currentText : '';
+
+      try {
+        await fetch(`/tuition/invoices/${invoiceId}/zalo-sent`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'Accept': 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: new URLSearchParams({
+            month_key: monthKey,
+            custom_message: customPayload
+          }).toString()
+        });
+        syncCustomStateUI(invoiceId, Boolean(customPayload), currentText);
+        if (currentZaloBtn) {
+          currentZaloBtn.classList.remove('btn-primary');
+          currentZaloBtn.classList.add('btn-outline-primary');
+          currentZaloBtn.innerHTML = '<i class="bi bi-check2 me-1"></i><span>Đã gửi Zalo</span>';
+          const parentRow = currentZaloBtn.closest('.tuition-invoice-row');
+          if (parentRow) parentRow.dataset.zaloSent = '1';
+        }
+      } catch (_) {}
+    }
+
+    document.querySelectorAll('.open-zalo-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        currentZaloBtn = btn;
+        currentZaloInvoiceId = btn.dataset.invoiceId;
+        document.getElementById('zalo-student-name').textContent = btn.dataset.studentName;
+        msgBox.value = btn.dataset.zaloMsg;
+        copyStatus.classList.add('d-none');
+        customIndicator.classList.toggle('d-none', btn.dataset.hasCustom !== '1');
+
+        pubLinkEl.href = btn.dataset.publicUrl;
+        pubLinkEl.textContent = btn.dataset.publicUrl;
+
+        const zaloUrl = btn.dataset.zaloUrl;
+        if (zaloUrl) {
+          noPhoneWarn.classList.add('d-none');
+          openZaloLink.classList.remove('disabled');
+          openZaloLink.href = zaloUrl;
+        } else {
+          noPhoneWarn.classList.remove('d-none');
+          openZaloLink.classList.add('disabled');
+          openZaloLink.href = '#';
+        }
+
+        const pName = btn.dataset.parentName
+          ? btn.dataset.parentName + ' (PH em ' + btn.dataset.studentName + ')'
+          : 'Phụ huynh em ' + btn.dataset.studentName;
+        document.getElementById('zalo-preview-recipient').textContent = pName;
+        document.getElementById('zalo-preview-phone').textContent = btn.dataset.parentPhone
+          ? 'Zalo: ' + btn.dataset.parentPhone
+          : 'Chưa cập nhật SĐT Zalo';
+        updateStudentBubblePreview();
+
+        zaloModal.show();
+      });
+    });
+
+    document.getElementById('btn-save-student-msg').addEventListener('click', async () => {
+      await saveStudentCustomMessage(currentZaloInvoiceId, false);
+      showStatusMessage('Đã lưu nội dung tin nhắn cho học sinh này!');
+    });
+
+    document.getElementById('btn-reset-student-msg').addEventListener('click', async () => {
+      await saveStudentCustomMessage(currentZaloInvoiceId, true);
+      showStatusMessage('Đã khôi phục nội dung theo mẫu chung!');
+    });
+
+    document.getElementById('btn-copy-only').addEventListener('click', async () => {
+      await copyTextToClipboard(msgBox.value);
+      await markZaloSent(currentZaloInvoiceId);
+      showStatusMessage('Đã lưu & copy vào bộ nhớ tạm! Hãy dán (Ctrl+V) vào khung chat Zalo.');
+    });
+
+    openZaloLink.addEventListener('click', async () => {
+      await copyTextToClipboard(msgBox.value);
+      await markZaloSent(currentZaloInvoiceId);
+      showStatusMessage('Đã lưu & copy! Hãy dán (Ctrl+V) vào cửa sổ Zalo vừa mở.');
+    });
+
+    // Modal Mẫu tin nhắn Zalo chung + Xem trước trực quan
+    const modalTplBox = document.getElementById('modal-zalo-template');
+    const modalTplPreview = document.getElementById('modal-tpl-preview-text');
+    const defaultZaloTemplate = <%- JSON.stringify(defaultZaloTemplate) %>;
+    const bankNameSetting = <%- JSON.stringify(appSettings.bank_name || '') %>;
+    const bankNoSetting = <%- JSON.stringify(appSettings.bank_account_no || '') %>;
+    const bankHolderSetting = <%- JSON.stringify(appSettings.bank_account_name || '') %>;
+    const footerNoteSetting = <%- JSON.stringify(appSettings.invoice_footer_note || '') %>;
+
+    function renderModalTemplatePreview() {
+      let bankLine = '';
+      if (bankNameSetting && bankNoSetting) {
+        bankLine = '🏦 Chuyển khoản: ' + bankNameSetting + ' - ' + bankNoSetting + (bankHolderSetting ? ' (' + bankHolderSetting + ')' : '');
+      }
+      const sampleOrigin = window.location.origin || 'https://lophoc.vn';
+      const sampleMap = {
+        '{loi_chao}': 'Dạ chào Chị Hương (phụ huynh em Nguyễn Minh Anh),',
+        '{phu_huynh}': 'Chị Hương',
+        '{hoc_sinh}': 'Nguyễn Minh Anh',
+        '{thang}': '12/2026',
+        '{so_buoi}': '8',
+        '{chi_tiet_lop}': '• Hoá 12 Nhóm Tối: 8 buổi × 150.000đ = 1.200.000đ (Ngày học: 02/12, 05/12, 09/12, 12/12, 16/12, 19/12, 23/12, 26/12)',
+        '{tong_tien}': '1.200.000đ',
+        '{da_dong}': '0đ',
+        '{con_can_dong}': '1.200.000đ',
+        '{dong_tong_tien}': 'Tổng học phí: 1.200.000đ',
+        '{link_phieu}': sampleOrigin + '/p/9f8a7b6c5d4e3f2a',
+        '{ngan_hang}': bankLine,
+        '{loi_nhan}': footerNoteSetting
+      };
+      let out = modalTplBox.value || defaultZaloTemplate;
+      Object.keys(sampleMap).forEach((k) => {
+        out = out.split(k).join(sampleMap[k]);
+      });
+      const cleaned = out
+        .split(/\r?\n/)
+        .map((l) => l.trimEnd())
+        .filter((l, i, arr) => l.trim() !== '' || (i > 0 && arr[i - 1].trim() !== ''))
+        .join('\n')
+        .trim();
+      modalTplPreview.innerHTML = formatBubbleHtml(cleaned);
+    }
+
+    document.querySelectorAll('.modal-insert-tag-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tag = btn.dataset.tag;
+        const start = modalTplBox.selectionStart ?? modalTplBox.value.length;
+        const end = modalTplBox.selectionEnd ?? modalTplBox.value.length;
+        modalTplBox.value = modalTplBox.value.slice(0, start) + tag + modalTplBox.value.slice(end);
+        modalTplBox.focus();
+        modalTplBox.setSelectionRange(start + tag.length, start + tag.length);
+        renderModalTemplatePreview();
+      });
+    });
+    document.getElementById('btn-restore-default-tpl').addEventListener('click', () => {
+      modalTplBox.value = defaultZaloTemplate;
+      renderModalTemplatePreview();
+    });
+    modalTplBox.addEventListener('input', renderModalTemplatePreview);
+    renderModalTemplatePreview();
+
+    // Modal Thanh toán
+    const payModalEl = document.getElementById('paymentModal');
+    const payModal = bootstrap.Modal.getOrCreateInstance(payModalEl);
+    const payForm = document.getElementById('payment-form');
+
+    document.querySelectorAll('.open-payment-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = btn.dataset.invoiceId;
+        payForm.action = `/tuition/invoices/${id}/payment`;
+        document.getElementById('pay-student-name').textContent = btn.dataset.studentName;
+        document.getElementById('pay-total-display').textContent =
+          Number(btn.dataset.totalAmount).toLocaleString('vi-VN') + 'đ';
+        document.getElementById('pay-amount-input').value = btn.dataset.paidAmount;
+        document.getElementById('pay-method-select').value = btn.dataset.paymentMethod || 'transfer';
+        document.getElementById('pay-note-input').value = btn.dataset.note || '';
+        payModal.show();
+      });
+    });
+
+    // Bộ lọc tức thì trên bảng Học phí tháng
+    const filterBtns = document.querySelectorAll('[data-tuition-filter]');
+    const quickSearchInput = document.getElementById('tuition-quick-search');
+    const invoiceRows = document.querySelectorAll('.tuition-invoice-row');
+    let activeTuitionFilter = 'all';
+
+    function applyTuitionTableFilter() {
+      const q = ((quickSearchInput && quickSearchInput.value) || '').trim().toLowerCase();
+      invoiceRows.forEach((tr) => {
+        const payStatus = tr.dataset.payStatus;
+        const zaloSent = tr.dataset.zaloSent === '1';
+        const text = tr.dataset.searchText || '';
+
+        let matchTab = true;
+        if (activeTuitionFilter === 'unpaid') matchTab = payStatus !== 'paid';
+        else if (activeTuitionFilter === 'paid') matchTab = payStatus === 'paid';
+        else if (activeTuitionFilter === 'unsent') matchTab = !zaloSent;
+
+        const matchSearch = !q || text.includes(q);
+        tr.classList.toggle('d-none', !(matchTab && matchSearch));
+      });
+    }
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filterBtns.forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeTuitionFilter = btn.dataset.tuitionFilter;
+        applyTuitionTableFilter();
+      });
+    });
+    if (quickSearchInput) {
+      quickSearchInput.addEventListener('input', applyTuitionTableFilter);
+    }
+  });
+</script>

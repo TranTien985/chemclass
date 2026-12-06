@@ -1,0 +1,107 @@
+const path = require('node:path');
+const express = require('express');
+const session = require('express-session');
+const expressLayouts = require('express-ejs-layouts');
+const helmet = require('helmet');
+
+const { mongoose } = require('./config/db');
+const MongoSessionStore = require('./config/sessionStore');
+const asyncHandler = require('./utils/asyncHandler');
+const csrfMiddleware = require('./middlewares/csrf');
+const { localsMiddleware } = require('./middlewares/auth');
+const authRoutes = require('./routes/authRoutes');
+const indexRoutes = require('./routes/indexRoutes');
+const tuitionController = require('./controllers/tuitionController');
+const scheduleController = require('./controllers/scheduleController');
+
+const app = express();
+
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
+
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net', 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'https://cdn.jsdelivr.net', 'https://fonts.gstatic.com'],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.jsdelivr.net'],
+        imgSrc: ["'self'", 'data:', 'https:']
+      }
+    }
+  })
+);
+
+app.set('view engine', 'ejs');
+app.set('views', path.join(__dirname, 'views'));
+app.use(expressLayouts);
+app.set('layout', 'layouts/main');
+
+app.use(express.static(path.join(process.cwd(), 'public')));
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
+
+app.use(
+  session({
+    name: 'qllh.sid',
+    store: new MongoSessionStore(),
+    secret: process.env.SESSION_SECRET || 'dev_fallback_secret_change_me',
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: 14 * 24 * 60 * 60 * 1000
+    }
+  })
+);
+
+app.use(localsMiddleware);
+app.use(csrfMiddleware);
+
+// Kiểm tra trạng thái sống của server và kết nối MongoDB (dùng cho Render Health Check / UptimeRobot)
+app.get('/health', (_req, res) => {
+  const dbConnected = mongoose.connection.readyState === 1;
+  if (!dbConnected) {
+    return res.status(503).json({ status: 'db_disconnected' });
+  }
+  return res.json({ status: 'ok' });
+});
+
+// Route phiếu học phí chỉ xem công khai cho phụ huynh (không cần đăng nhập)
+app.get('/p/:token', asyncHandler(tuitionController.getPublicReceipt));
+
+// Route đăng ký lịch dạy tự động (.ics) cho Google Calendar (bảo mật bằng token bí mật)
+app.get('/calendar/:token.ics', asyncHandler(scheduleController.getPublicIcsFeed));
+
+app.use('/', authRoutes);
+app.use('/', indexRoutes);
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).render('errors/error', {
+    layout: false,
+    statusCode: 404,
+    title: 'Không tìm thấy trang',
+    message: 'Đường dẫn bạn truy cập không tồn tại.'
+  });
+});
+
+// Error handler
+app.use((err, req, res, _next) => {
+  console.error('[App Error]:', err);
+  res.status(500).render('errors/error', {
+    layout: false,
+    statusCode: 500,
+    title: 'Lỗi hệ thống',
+    message:
+      process.env.NODE_ENV === 'production'
+        ? 'Đã xảy ra lỗi ngoài ý muốn, vui lòng thử lại.'
+        : err.message
+  });
+});
+
+module.exports = app;

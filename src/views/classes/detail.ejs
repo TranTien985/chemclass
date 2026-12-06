@@ -1,0 +1,455 @@
+<!-- Thanh điều hướng trên cùng -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/classes" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Danh sách tất cả Lớp học
+  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="/schedule?view=week&classId=<%= cls.id %>" class="btn btn-sm btn-outline-success">
+      <i class="bi bi-calendar-week me-1"></i> Xem lớp trên Lịch dạy
+    </a>
+    <a href="/classes/<%= cls.id %>/edit" class="btn btn-sm btn-outline-primary">
+      <i class="bi bi-pencil-square me-1"></i> Sửa Lớp / Lịch / Đơn giá
+    </a>
+  </div>
+</div>
+
+<!-- Phần 1: Khung tóm tắt Thông tin Lớp học & Lịch tuần -->
+<div class="card-clean p-4 mb-4">
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-5">
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="badge <%= cls.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+          <%= cls.class_type === 'one_on_one' ? 'Lớp Kèm 1-1' : 'Lớp Nhóm' %>
+        </span>
+        <% if (cls.grade) { %>
+          <span class="badge bg-light text-dark border">Khối <%= cls.grade %></span>
+        <% } %>
+        <% if (cls.status === 'active') { %>
+          <span class="badge bg-success-subtle text-success border border-success-subtle">Đang dạy</span>
+        <% } else if (cls.status === 'paused') { %>
+          <span class="badge bg-warning-subtle text-warning-emphasis border">Tạm dừng</span>
+        <% } else { %>
+          <span class="badge bg-secondary-subtle text-secondary border">Kết thúc</span>
+        <% } %>
+      </div>
+      <h2 class="h4 fw-bold mb-1"><%= cls.name %></h2>
+      <div class="small text-muted">
+        <% if (cls.location) { %>
+          <i class="bi bi-geo-alt me-1"></i><%= cls.location %> ·
+        <% } %>
+        Bắt đầu: <%= cls.start_date ? formatDate(cls.start_date) : '—' %>
+        <% if (cls.note) { %>
+          <div class="mt-1 fst-italic"><i class="bi bi-sticky me-1"></i><%= cls.note %></div>
+        <% } %>
+      </div>
+    </div>
+
+    <div class="col-lg-3 border-start-lg ps-lg-4">
+      <div class="small text-muted">Đơn giá học phí</div>
+      <div class="fs-4 fw-bold text-success"><%= formatVND(cls.fee_per_session) %> <span class="fs-6 fw-normal text-muted">/ buổi</span></div>
+      <div class="small text-muted">Sĩ số hiện tại: <strong><%= activeEnrollments.length %></strong> học sinh</div>
+    </div>
+
+    <div class="col-lg-4 border-start-lg ps-lg-4">
+      <div class="small text-muted mb-1"><i class="bi bi-calendar-week text-success me-1"></i>Lịch dạy cố định hằng tuần:</div>
+      <% if (schedules.length === 0) { %>
+        <div class="small text-muted fst-italic">Chưa đăng ký khung giờ cố định.</div>
+      <% } else { %>
+        <div class="d-flex flex-wrap gap-1">
+          <% schedules.forEach(sc => { %>
+            <span class="badge bg-success bg-opacity-10 text-success border border-success-subtle py-1 px-2">
+              <%= DAY_NAMES[sc.day_of_week] %>: <%= sc.start_time %>–<%= sc.end_time %>
+            </span>
+          <% }) %>
+        </div>
+      <% } %>
+    </div>
+  </div>
+</div>
+
+<!-- Phần 2: Trung tâm Quản lý Học sinh của Lớp -->
+<div class="card-clean p-4 mb-4">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+      <h3 class="h5 fw-bold mb-0">
+        <i class="bi bi-people-fill text-primary me-2"></i>Danh sách Học sinh trong lớp (<%= activeEnrollments.length %>)
+      </h3>
+      <div class="small text-muted">Thêm mới, chỉnh sửa thông tin liên hệ phụ huynh và xem chi tiết từng học sinh ngay tại đây.</div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <% if (availableStudents.length > 0) { %>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#linkExistingStudentModal">
+          <i class="bi bi-person-check me-1"></i> Ghép HS từ lớp khác
+        </button>
+      <% } %>
+      <button type="button" class="btn btn-chem" data-bs-toggle="modal" data-bs-target="#createStudentInClassModal">
+        <i class="bi bi-person-plus-fill me-1"></i> Thêm Học sinh mới vào lớp
+      </button>
+    </div>
+  </div>
+
+  <% if (cls.class_type === 'one_on_one' && activeEnrollments.length > 1) { %>
+    <div class="alert alert-warning py-2 small">
+      <i class="bi bi-info-circle me-1"></i> Lớp này đang để loại <strong>Kèm 1-1</strong> nhưng có <%= activeEnrollments.length %> học sinh. Bạn có thể đổi sang Lớp Nhóm ở mục Sửa lớp nếu cần.
+    </div>
+  <% } %>
+
+  <% if (activeEnrollments.length === 0) { %>
+    <div class="text-center py-5 border rounded-3 bg-light">
+      <i class="bi bi-person-plus fs-1 text-muted opacity-50 d-block mb-2"></i>
+      <div class="fw-semibold mb-1">Lớp chưa có học sinh nào</div>
+      <p class="text-muted small mb-3">Bấm nút bên dưới để thêm hồ sơ học sinh trực tiếp vào lớp <strong><%= cls.name %></strong>.</p>
+      <button type="button" class="btn btn-chem" data-bs-toggle="modal" data-bs-target="#createStudentInClassModal">
+        <i class="bi bi-person-plus-fill me-1"></i> Thêm Học sinh đầu tiên
+      </button>
+    </div>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Học sinh & Trường</th>
+            <th>Phụ huynh & Zalo</th>
+            <th>Ghi chú học lực</th>
+            <th class="text-center">Chuyên cần tại lớp</th>
+            <th class="text-end">Quản lý học sinh</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% activeEnrollments.forEach(e => { %>
+            <tr>
+              <td>
+                <a href="/students/<%= e.student_id %>?fromClass=<%= cls.id %>" class="fw-bold text-decoration-none text-dark">
+                  <%= e.full_name %>
+                </a>
+                <div class="small text-muted">
+                  <%= e.grade ? 'Lớp ' + e.grade : '' %>
+                  <%= e.school ? '· ' + e.school : '' %>
+                  <% if (e.student_phone) { %>
+                    · <i class="bi bi-telephone"></i> <%= e.student_phone %>
+                  <% } %>
+                </div>
+              </td>
+              <td>
+                <div class="fw-medium"><%= e.parent_name || '—' %></div>
+                <% if (e.parent_phone) { %>
+                  <div class="small">
+                    <span class="text-primary fw-semibold"><%= e.parent_phone %></span>
+                    <a href="https://zalo.me/<%= e.parent_phone %>" target="_blank" rel="noopener noreferrer" class="ms-1 text-decoration-none small" title="Mở chat Zalo">
+                      <i class="bi bi-box-arrow-up-right"></i>
+                    </a>
+                  </div>
+                <% } else { %>
+                  <small class="text-muted">Chưa có SĐT Zalo</small>
+                <% } %>
+              </td>
+              <td class="small text-muted" style="max-width: 240px;">
+                <%= e.note || '—' %>
+              </td>
+              <td class="text-center small">
+                <span class="badge bg-success-subtle text-success border border-success-subtle"><%= e.present_count %> có mặt</span>
+                <% if (e.absent_count > 0) { %>
+                  <span class="badge bg-danger-subtle text-danger border border-danger-subtle ms-1"><%= e.absent_count %> vắng</span>
+                <% } %>
+              </td>
+              <td class="text-end">
+                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                  <a href="/students/<%= e.student_id %>?fromClass=<%= cls.id %>" class="btn btn-sm btn-outline-primary" title="Xem toàn bộ lịch sử điểm danh & học phí">
+                    Chi tiết
+                  </a>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-secondary edit-student-modal-btn"
+                    data-student-id="<%= e.student_id %>"
+                    data-full-name="<%= e.full_name %>"
+                    data-grade="<%= e.grade || '' %>"
+                    data-school="<%= e.school || '' %>"
+                    data-student-phone="<%= e.student_phone || '' %>"
+                    data-parent-name="<%= e.parent_name || '' %>"
+                    data-parent-phone="<%= e.parent_phone || '' %>"
+                    data-note="<%= e.note || '' %>"
+                  >
+                    Sửa
+                  </button>
+                  <form action="/classes/<%= cls.id %>/students/<%= e.student_id %>/remove" method="POST" class="m-0 d-inline" onsubmit="return confirm('Chuyển học sinh này sang danh sách nghỉ lớp? (Lịch sử điểm danh & học phí vẫn được giữ nguyên)')">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Cho nghỉ lớp này">
+                      Nghỉ lớp
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+
+  <% if (leftEnrollments.length > 0) { %>
+    <div class="border-top mt-4 pt-3">
+      <div class="small fw-semibold text-muted mb-2">Học sinh đã nghỉ lớp này (<%= leftEnrollments.length %>):</div>
+      <div class="d-flex flex-wrap gap-2">
+        <% leftEnrollments.forEach(e => { %>
+          <div class="border rounded px-2 py-1 bg-light d-inline-flex align-items-center gap-2 small">
+            <span><%= e.full_name %> (nghỉ <%= formatDate(e.left_date) %>)</span>
+            <form action="/classes/<%= cls.id %>/students/<%= e.student_id %>/rejoin" method="POST" class="m-0 d-inline">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-xs btn-link p-0 text-decoration-none small">Học lại</button>
+            </form>
+          </div>
+        <% }) %>
+      </div>
+    </div>
+  <% } %>
+</div>
+
+<!-- Phần 3: Lịch các buổi dạy của Lớp này (bấm Điểm danh ngay) -->
+<div class="card-clean p-4">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div>
+      <h3 class="h6 fw-bold mb-0">
+        <i class="bi bi-calendar-check-fill text-success me-2"></i>Các buổi dạy của lớp (2 tuần qua & 4 tuần tới)
+      </h3>
+    </div>
+    <a href="/schedule?view=month&classId=<%= cls.id %>" class="btn btn-sm btn-outline-dark">
+      Xem đầy đủ trên Lịch tháng
+    </a>
+  </div>
+
+  <% if (classSessions.length === 0) { %>
+    <div class="text-muted small py-3 text-center">Chưa có buổi dạy nào trong khoảng thời gian này.</div>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Ngày dạy</th>
+            <th>Khung giờ</th>
+            <th>Nội dung bài dạy</th>
+            <th>Trạng thái</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% classSessions.forEach(s => {
+            const isToday = s.session_date === todayISO();
+          %>
+            <tr class="<%= isToday ? 'table-success bg-opacity-10' : '' %> <%= s.status === 'cancelled' ? 'text-muted' : '' %>">
+              <td class="fw-semibold">
+                <%= formatDate(s.session_date) %>
+                <% if (isToday) { %>
+                  <span class="badge bg-success ms-1">Hôm nay</span>
+                <% } %>
+              </td>
+              <td><%= s.start_time %> – <%= s.end_time %></td>
+              <td class="small text-muted"><%= s.topic || '—' %></td>
+              <td>
+                <% if (s.status === 'completed') { %>
+                  <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt)</span>
+                <% } else if (s.status === 'cancelled') { %>
+                  <span class="badge bg-secondary">Đã huỷ</span>
+                <% } else { %>
+                  <span class="badge bg-warning-subtle text-warning-emphasis border">Chờ điểm danh</span>
+                <% } %>
+              </td>
+              <td class="text-end">
+                <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %> py-1 px-2 small">
+                  <%= s.status === 'planned' ? 'Điểm danh' : 'Xem buổi' %>
+                </a>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- Modal 1: Thêm Học sinh MỚI trực tiếp vào lớp -->
+<div class="modal fade" id="createStudentInClassModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <form action="/classes/<%= cls.id %>/students/create" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-person-plus-fill text-success me-2"></i>Thêm Học sinh mới vào lớp <%= cls.name %>
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Họ và tên học sinh <span class="text-danger">*</span></label>
+            <input type="text" name="full_name" class="form-control" placeholder="VD: Nguyễn Minh Anh" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Khối / Lớp</label>
+            <select name="grade" class="form-select">
+              <option value="">-- Chọn --</option>
+              <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
+                <option value="<%= g %>" <%= cls.grade === g ? 'selected' : '' %>><%= g === 'Ôn thi ĐH' ? g : 'Lớp ' + g %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">SĐT Học sinh</label>
+            <input type="text" name="student_phone" class="form-control" placeholder="Tuỳ chọn">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Trường đang học</label>
+          <input type="text" name="school" class="form-control" placeholder="VD: THPT Yên Hoà">
+        </div>
+
+        <hr>
+        <h6 class="fw-bold mb-2"><i class="bi bi-chat-dots-fill text-primary me-1"></i>Thông tin Phụ huynh (để gửi phiếu học phí Zalo cuối tháng)</h6>
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Tên Phụ huynh</label>
+            <input type="text" name="parent_name" class="form-control" placeholder="VD: Chị Hương (Mẹ)">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Số điện thoại Zalo Phụ huynh</label>
+            <input type="text" name="parent_phone" class="form-control" placeholder="VD: 0912345678">
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label fw-semibold">Ghi chú học lực / mục tiêu</label>
+          <textarea name="note" class="form-control" rows="2" placeholder="VD: Cần củng cố phần Hữu cơ, mục tiêu 8.5+..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Huỷ</button>
+        <button type="submit" class="btn btn-chem px-4">
+          <i class="bi bi-check2-circle me-1"></i> Lưu & Đưa vào lớp
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal 2: Sửa thông tin Học sinh ngay trong Lớp -->
+<div class="modal fade" id="editStudentInClassModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <form id="edit-student-in-class-form" action="" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-pencil-square text-primary me-2"></i>Cập nhật thông tin Học sinh
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Họ và tên học sinh <span class="text-danger">*</span></label>
+            <input type="text" id="es-full-name" name="full_name" class="form-control" required>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">Khối / Lớp</label>
+            <select id="es-grade" name="grade" class="form-select">
+              <option value="">-- Chọn --</option>
+              <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
+                <option value="<%= g %>"><%= g === 'Ôn thi ĐH' ? g : 'Lớp ' + g %></option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label fw-semibold">SĐT Học sinh</label>
+            <input type="text" id="es-student-phone" name="student_phone" class="form-control">
+          </div>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Trường đang học</label>
+          <input type="text" id="es-school" name="school" class="form-control">
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Tên Phụ huynh</label>
+            <input type="text" id="es-parent-name" name="parent_name" class="form-control">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-semibold">Số điện thoại Zalo Phụ huynh</label>
+            <input type="text" id="es-parent-phone" name="parent_phone" class="form-control">
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label fw-semibold">Ghi chú học lực / mục tiêu</label>
+          <textarea id="es-note" name="note" class="form-control" rows="2"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+        <button type="submit" class="btn btn-chem px-4">Lưu thay đổi</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal 3: Ghép học sinh đã có từ lớp khác -->
+<% if (availableStudents.length > 0) { %>
+  <div class="modal fade" id="linkExistingStudentModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <form action="/classes/<%= cls.id %>/students" method="POST" class="modal-content">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+        <div class="modal-header">
+          <h5 class="modal-title fw-bold">Ghép học sinh từ lớp khác vào lớp này</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted mb-2">Dành cho trường hợp học sinh đã có hồ sơ ở lớp khác và đăng ký học thêm lớp này:</p>
+          <div class="d-flex flex-column gap-2" style="max-height: 280px; overflow-y: auto;">
+            <% availableStudents.forEach(st => { %>
+              <label class="form-check border rounded px-3 py-2 d-flex align-items-center gap-2 mb-0 bg-light" style="cursor: pointer;">
+                <input class="form-check-input m-0" type="checkbox" name="student_ids" value="<%= st.id %>">
+                <span class="small fw-medium">
+                  <%= st.full_name %> <%= st.grade ? '(Lớp ' + st.grade + ')' : '' %>
+                  <% if (st.parent_name) { %> — PH: <%= st.parent_name %> <% } %>
+                </span>
+              </label>
+            <% }) %>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+          <button type="submit" class="btn btn-chem">Ghép vào lớp</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  (function () {
+    const classId = '<%= cls.id %>';
+    const editModalEl = document.getElementById('editStudentInClassModal');
+    if (!editModalEl) return;
+
+    document.addEventListener('DOMContentLoaded', function () {
+      const editModal = new bootstrap.Modal(editModalEl);
+      const form = document.getElementById('edit-student-in-class-form');
+
+      document.querySelectorAll('.edit-student-modal-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          form.action = `/classes/${classId}/students/${btn.dataset.studentId}/update`;
+          document.getElementById('es-full-name').value = btn.dataset.fullName;
+          document.getElementById('es-grade').value = btn.dataset.grade;
+          document.getElementById('es-school').value = btn.dataset.school;
+          document.getElementById('es-student-phone').value = btn.dataset.studentPhone;
+          document.getElementById('es-parent-name').value = btn.dataset.parentName;
+          document.getElementById('es-parent-phone').value = btn.dataset.parentPhone;
+          document.getElementById('es-note').value = btn.dataset.note;
+          editModal.show();
+        });
+      });
+    });
+  })();
+</script>

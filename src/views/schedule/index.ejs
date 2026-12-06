@@ -1,0 +1,432 @@
+<!-- Thanh công cụ trên cùng -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-1">Lịch dạy & Điểm danh</h2>
+    <div class="text-muted small">Sinh buổi học tự động từ lịch tuần, thêm buổi dạy bù và bấm vào từng buổi để điểm danh.</div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#googleCalModal">
+      <i class="bi bi-google me-1"></i> Google Calendar
+    </button>
+    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#generateModal">
+      <i class="bi bi-magic me-1"></i> Sinh lịch tự động
+    </button>
+    <button type="button" class="btn btn-chem" data-bs-toggle="modal" data-bs-target="#createSessionModal">
+      <i class="bi bi-plus-lg me-1"></i> Thêm buổi lẻ / Dạy bù
+    </button>
+  </div>
+</div>
+
+<% if (weeklyConflicts.length > 0) { %>
+  <div class="alert alert-warning shadow-sm small mb-4">
+    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Cảnh báo trùng lịch cố định hằng tuần:</div>
+    <ul class="mb-0 ps-3">
+      <% weeklyConflicts.forEach(c => { %>
+        <li>
+          <strong><%= c.dayName %>:</strong>
+          "<%= c.first.class_name %>" (<%= c.first.start_time %>–<%= c.first.end_time %>)
+          trùng giờ với
+          "<%= c.second.class_name %>" (<%= c.second.start_time %>–<%= c.second.end_time %>)
+        </li>
+      <% }) %>
+    </ul>
+  </div>
+<% } %>
+
+<!-- Thanh điều hướng tuần/tháng & lọc lớp -->
+<div class="card-clean p-3 mb-4">
+  <div class="row g-2 align-items-center">
+    <div class="col-md-5 d-flex align-items-center gap-2">
+      <% if (view === 'week') { %>
+        <a href="/schedule?view=week&date=<%= weekRange.prevMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tuần trước">
+          <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-dark">Tuần này</a>
+        <a href="/schedule?view=week&date=<%= weekRange.nextMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tuần sau">
+          <i class="bi bi-chevron-right"></i>
+        </a>
+        <span class="fw-semibold ms-2 small">
+          <%= formatDate(weekRange.monday) %> – <%= formatDate(weekRange.sunday) %>
+        </span>
+      <% } else { %>
+        <a href="/schedule?view=month&month=<%= monthRange.prevMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tháng trước">
+          <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-dark">Tháng này</a>
+        <a href="/schedule?view=month&month=<%= monthRange.nextMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tháng sau">
+          <i class="bi bi-chevron-right"></i>
+        </a>
+        <span class="fw-semibold ms-2">Tháng <%= monthRange.monthKey %></span>
+      <% } %>
+    </div>
+
+    <div class="col-md-4">
+      <form action="/schedule" method="GET" class="d-flex gap-2">
+        <input type="hidden" name="view" value="<%= view %>">
+        <% if (view === 'week') { %>
+          <input type="hidden" name="date" value="<%= weekRange.monday %>">
+        <% } else { %>
+          <input type="hidden" name="month" value="<%= monthRange.monthKey %>">
+        <% } %>
+        <select name="classId" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="">Tất cả các lớp (<%= activeClasses.length %>)</option>
+          <% activeClasses.forEach(c => { %>
+            <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+          <% }) %>
+        </select>
+      </form>
+    </div>
+
+    <div class="col-md-3 text-md-end">
+      <div class="btn-group btn-group-sm" role="group">
+        <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'week' ? 'btn-dark' : 'btn-outline-dark' %>">
+          <i class="bi bi-calendar-week me-1"></i> Theo Tuần
+        </a>
+        <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'month' ? 'btn-dark' : 'btn-outline-dark' %>">
+          <i class="bi bi-calendar-month me-1"></i> Theo Tháng
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<% if (view === 'week') { %>
+  <!-- Chế độ xem Tuần: 7 cột Thứ 2 -> Chủ nhật -->
+  <div class="row g-2">
+    <% weekRange.days.forEach(day => {
+      const isToday = day.date === todayISO();
+      const daySessions = sessionsByDay.get(day.date) || [];
+    %>
+      <div class="col-12 col-md-6 col-xl" style="min-width: 0;">
+        <div class="card-clean h-100 d-flex flex-column overflow-hidden <%= isToday ? 'border-primary border-2' : '' %>">
+          <div class="p-2 px-3 border-bottom <%= isToday ? 'bg-primary bg-opacity-10' : 'bg-white bg-opacity-50' %> d-flex justify-content-between align-items-center">
+            <div>
+              <div class="fw-bold small <%= isToday ? 'text-primary' : 'text-dark' %>">
+                <%= day.dayName %>
+                <% if (isToday) { %><span class="badge bg-primary ms-1" style="font-size: 0.62rem;">Hôm nay</span><% } %>
+              </div>
+              <div class="text-muted" style="font-size: 0.76rem;"><%= formatDate(day.date) %></div>
+            </div>
+            <div class="d-flex align-items-center gap-1">
+              <% if (daySessions.length > 0) { %>
+                <span class="badge bg-primary-subtle text-primary"><%= daySessions.length %></span>
+              <% } %>
+              <button
+                type="button"
+                class="btn btn-xs btn-light border py-0 px-1 quick-add-day-session"
+                data-date="<%= day.date %>"
+                title="Thêm buổi lẻ / dạy bù vào <%= day.dayName %> (<%= formatDate(day.date) %>)"
+                aria-label="Thêm buổi học ngày <%= formatDate(day.date) %>"
+              >
+                <i class="bi bi-plus text-primary"></i>
+              </button>
+            </div>
+          </div>
+
+          <div class="p-2 d-flex flex-column gap-2 flex-grow-1" style="min-height: 195px;">
+            <% if (daySessions.length === 0) { %>
+              <div class="text-center text-muted small my-auto opacity-50">Trống</div>
+            <% } else { %>
+              <% daySessions.forEach(s => { %>
+                <a
+                  href="/schedule/sessions/<%= s.id %>"
+                  class="session-tile <%= s.status === 'cancelled' ? 'is-cancelled' : s.status === 'completed' ? 'is-completed' : '' %> <%= s.has_conflict ? 'is-conflict' : '' %>"
+                >
+                  <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="fw-bold small text-primary"><%= s.start_time %>–<%= s.end_time %></span>
+                    <% if (s.has_conflict) { %>
+                      <span class="badge bg-danger" title="Trùng giờ dạy!">Trùng</span>
+                    <% } else if (s.status === 'completed') { %>
+                      <span class="badge bg-success"><i class="bi bi-check2"></i></span>
+                    <% } else if (s.status === 'cancelled') { %>
+                      <span class="badge bg-secondary">Nghỉ</span>
+                    <% } %>
+                  </div>
+
+                  <div class="fw-semibold small text-dark text-truncate <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
+                    <%= s.class_name %>
+                  </div>
+
+                  <div class="d-flex flex-wrap gap-1 mt-1">
+                    <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
+                      <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
+                    </span>
+                    <% if (s.is_makeup) { %>
+                      <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
+                    <% } %>
+                    <% if (s.status === 'completed') { %>
+                      <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">
+                        <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
+                      </span>
+                    <% } %>
+                  </div>
+                </a>
+              <% }) %>
+            <% } %>
+          </div>
+        </div>
+      </div>
+    <% }) %>
+  </div>
+<% } else { %>
+  <!-- Chế độ xem Tháng: Danh sách buổi học theo ngày -->
+  <% if (groupedByDate.length === 0) { %>
+    <div class="card-clean text-center py-5 text-muted">
+      <i class="bi bi-calendar-x fs-1 d-block mb-2 opacity-50"></i>
+      <div class="mb-3">Tháng <%= monthRange.monthKey %> chưa có buổi học nào.</div>
+      <button type="button" class="btn btn-sm btn-chem" data-bs-toggle="modal" data-bs-target="#generateModal">
+        <i class="bi bi-magic me-1"></i> Sinh lịch tự động cho tháng này
+      </button>
+    </div>
+  <% } else { %>
+    <div class="card-clean overflow-hidden">
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead class="table-light">
+            <tr>
+              <th>Ngày dạy</th>
+              <th>Khung giờ</th>
+              <th>Lớp học</th>
+              <th>Đơn giá</th>
+              <th>Điểm danh / Trạng thái</th>
+              <th class="text-end">Thao tác</th>
+            </tr>
+          </thead>
+          <tbody>
+            <% groupedByDate.forEach(group => { %>
+              <% group.sessions.forEach((s, idx) => { %>
+                <tr class="<%= s.status === 'cancelled' ? 'table-light text-muted' : '' %>">
+                  <td>
+                    <% if (idx === 0) { %>
+                      <div class="fw-semibold"><%= formatDate(group.date) %></div>
+                      <small class="text-muted"><%= DAY_NAMES[group.dayOfWeek] %></small>
+                    <% } %>
+                  </td>
+                  <td class="fw-semibold">
+                    <%= s.start_time %> – <%= s.end_time %>
+                    <% if (s.has_conflict) { %>
+                      <span class="badge bg-danger ms-1">Trùng giờ</span>
+                    <% } %>
+                  </td>
+                  <td>
+                    <a href="/schedule/sessions/<%= s.id %>" class="fw-semibold text-decoration-none text-dark">
+                      <%= s.class_name %>
+                    </a>
+                    <div class="d-flex gap-1 mt-1">
+                      <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+                        <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
+                      </span>
+                      <% if (s.is_makeup) { %>
+                        <span class="badge bg-primary-subtle text-primary">Dạy bù</span>
+                      <% } %>
+                    </div>
+                  </td>
+                  <td><%= formatVND(s.fee_snapshot) %></td>
+                  <td>
+                    <% if (s.status === 'completed') { %>
+                      <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt, <%= s.absent_count %> vắng)</span>
+                    <% } else if (s.status === 'cancelled') { %>
+                      <span class="badge bg-secondary">Đã huỷ / Nghỉ</span>
+                    <% } else { %>
+                      <span class="badge bg-warning-subtle text-warning-emphasis border">Chưa điểm danh</span>
+                    <% } %>
+                  </td>
+                  <td class="text-end">
+                    <a href="/schedule/sessions/<%= s.id %>" class="btn btn-sm <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %>">
+                      <%= s.status === 'planned' ? 'Điểm danh' : 'Chi tiết' %>
+                    </a>
+                  </td>
+                </tr>
+              <% }) %>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  <% } %>
+<% } %>
+
+<!-- Modal Liên kết Google Calendar -->
+<div class="modal fade" id="googleCalModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold">
+          <i class="bi bi-google text-success me-2"></i>Liên kết lịch dạy với Google Calendar
+        </h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <div class="border rounded-3 p-3 mb-3 bg-light">
+          <h6 class="fw-bold mb-1">Cách 1: Tải file lịch (.ics) để nhập vào Google Calendar ngay (dùng được cả ở localhost)</h6>
+          <p class="small text-muted mb-2">
+            Tải file chứa toàn bộ các buổi dạy (kèm địa điểm, nội dung & nhắc nhở trước 30 phút), sau đó vào <strong>Google Calendar → Cài đặt → Nhập và xuất → Chọn file .ics</strong> để nhập thẳng vào lịch của bạn và note thoải mái.
+          </p>
+          <a href="/schedule/export.ics<%= selectedClassId ? '?classId=' + selectedClassId : '' %>" class="btn btn-sm btn-chem">
+            <i class="bi bi-download me-1"></i> Tải file lịch (.ics)
+          </a>
+        </div>
+
+        <div class="border rounded-3 p-3">
+          <h6 class="fw-bold mb-1">Cách 2: Đăng ký Link tự động cập nhật (dùng khi đã đưa web lên tên miền riêng)</h6>
+          <p class="small text-muted mb-2">
+            Copy đường link bên dưới rồi vào <strong>Google Calendar → Lịch khác (+) → Từ URL</strong> dán vào 1 lần duy nhất. Lịch dạy sẽ tự đồng bộ lên cả máy tính lẫn điện thoại:
+          </p>
+          <div class="input-group input-group-sm mb-2">
+            <input type="text" id="gcal-feed-url" class="form-control bg-white" value="<%= calendarFeedUrl %>" readonly>
+            <button type="button" id="copy-gcal-url-btn" class="btn btn-outline-primary">Copy Link</button>
+          </div>
+          <div class="d-flex align-items-center justify-content-between">
+            <small class="text-muted">Link có mã bảo mật riêng, chỉ ai có link mới xem được lịch.</small>
+            <form action="/schedule/calendar-token/rotate" method="POST" class="m-0">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-xs btn-link text-decoration-none p-0 small">Đổi link mới</button>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-light" data-bs-dismiss="modal">Đóng</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Sinh lịch tự động -->
+<div class="modal fade" id="generateModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form action="/schedule/generate" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="redirect_to" value="/schedule?view=<%= view %><%= view === 'week' ? '&date=' + weekRange.monday : '&month=' + monthRange.monthKey %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-magic text-primary me-2"></i>Sinh lịch dạy tự động</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted small">
+          Hệ thống sẽ dựa vào <strong>Lịch học cố định hằng tuần</strong> của các lớp đang dạy để tự tạo các buổi học. Những buổi đã tồn tại hoặc đã huỷ sẽ được giữ nguyên, không bị tạo trùng.
+        </p>
+        <div class="row g-3 mb-3">
+          <div class="col-6">
+            <label class="form-label fw-semibold">Từ ngày</label>
+            <input type="date" name="from_date" class="form-control" value="<%= defaultGenFrom %>" required>
+          </div>
+          <div class="col-6">
+            <label class="form-label fw-semibold">Đến ngày</label>
+            <input type="date" name="to_date" class="form-control" value="<%= defaultGenTo %>" required>
+          </div>
+        </div>
+        <div class="mb-2">
+          <label class="form-label fw-semibold">Áp dụng cho lớp</label>
+          <select name="class_id" class="form-select">
+            <option value="">Tất cả các lớp đang dạy</option>
+            <% activeClasses.forEach(c => { %>
+              <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+            <% }) %>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+        <button type="submit" class="btn btn-chem">Bắt đầu sinh lịch</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal Thêm buổi lẻ / Dạy bù -->
+<div class="modal fade" id="createSessionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog">
+    <form action="/schedule/sessions" method="POST" class="modal-content">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="redirect_to" value="/schedule?view=<%= view %><%= view === 'week' ? '&date=' + weekRange.monday : '&month=' + monthRange.monthKey %>">
+
+      <div class="modal-header">
+        <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-success me-2"></i>Thêm buổi lẻ / Dạy bù</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <% if (activeClasses.length === 0) { %>
+          <div class="alert alert-warning small">Bạn chưa có lớp học nào đang mở. Hãy tạo lớp trước.</div>
+        <% } else { %>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Chọn lớp học</label>
+            <select name="class_id" class="form-select" required>
+              <% activeClasses.forEach(c => { %>
+                <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>>
+                  <%= c.name %> (<%= formatVND(c.fee_per_session) %>/buổi)
+                </option>
+              <% }) %>
+            </select>
+          </div>
+          <div class="row g-3 mb-3">
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Ngày dạy</label>
+              <input type="date" id="modal-session-date-input" name="session_date" class="form-control" value="<%= todayISO() %>" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Từ giờ</label>
+              <input type="time" name="start_time" class="form-control" value="18:00" required>
+            </div>
+            <div class="col-md-4">
+              <label class="form-label fw-semibold">Đến giờ</label>
+              <input type="time" name="end_time" class="form-control" value="19:30" required>
+            </div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold">Nội dung dự kiến / Ghi chú</label>
+            <input type="text" name="topic" class="form-control" placeholder="VD: Dạy bù buổi nghỉ tuần trước">
+          </div>
+          <div class="form-check mb-2">
+            <input class="form-check-input" type="checkbox" name="is_makeup" value="1" id="chkMakeup">
+            <label class="form-check-label small" for="chkMakeup">Đánh dấu đây là buổi <strong>Dạy bù</strong></label>
+          </div>
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" name="allow_conflict" value="1" id="chkConflict">
+            <label class="form-check-label small text-muted" for="chkConflict">Vẫn tạo nếu bị trùng giờ với lớp khác</label>
+          </div>
+        <% } %>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
+        <% if (activeClasses.length > 0) { %>
+          <button type="submit" class="btn btn-chem">Thêm buổi học</button>
+        <% } %>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  (function () {
+    document.addEventListener('DOMContentLoaded', function () {
+      const modalEl = document.getElementById('createSessionModal');
+      const dateInput = document.getElementById('modal-session-date-input');
+      if (!modalEl || !dateInput) return;
+      const modal = new bootstrap.Modal(modalEl);
+
+      document.querySelectorAll('.quick-add-day-session').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          dateInput.value = btn.dataset.date;
+          modal.show();
+        });
+      });
+
+      const copyGcalBtn = document.getElementById('copy-gcal-url-btn');
+      const gcalInput = document.getElementById('gcal-feed-url');
+      if (copyGcalBtn && gcalInput) {
+        copyGcalBtn.addEventListener('click', async function () {
+          if (navigator.clipboard) {
+            await navigator.clipboard.writeText(gcalInput.value);
+          } else {
+            gcalInput.select();
+            document.execCommand('copy');
+          }
+          copyGcalBtn.textContent = 'Đã copy!';
+          setTimeout(function () { copyGcalBtn.textContent = 'Copy Link'; }, 2000);
+        });
+      }
+    });
+  })();
+</script>

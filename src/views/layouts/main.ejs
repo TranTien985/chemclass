@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof title !== 'undefined' ? title + ' — ' : '' %><%= appSettings.tutor_name || 'Quản lý Lớp Hoá' %></title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/css/style.css?v=7" rel="stylesheet">
+</head>
+<body>
+
+  <div class="app-wrapper">
+    <!-- Sidebar kính mờ thu gọn / ghim -->
+    <aside class="app-sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-top">
+        <a href="/" class="sidebar-brand">
+          <span class="brand-icon" aria-hidden="true"><i class="bi bi-eyedropper"></i></span>
+          <div class="lh-sm overflow-hidden sidebar-hideable">
+            <div class="fw-bold text-truncate" style="font-size: 0.96rem;"><%= appSettings.tutor_name || 'Lớp Hoá Gia Sư' %></div>
+            <small class="text-muted" style="font-size: 0.72rem;">Quản lý dạy thêm</small>
+          </div>
+        </a>
+      </div>
+
+      <% const initialChar = ((currentUser && currentUser.displayName) || 'G').trim().charAt(0).toUpperCase(); %>
+      <div class="sidebar-user-box" style="cursor: default;">
+        <span class="user-avatar-circle" aria-hidden="true"><%= initialChar %></span>
+        <div class="lh-sm overflow-hidden sidebar-hideable">
+          <div class="fw-bold small text-dark text-truncate mb-1"><%= currentUser ? currentUser.displayName : 'Gia sư' %></div>
+          <span class="user-role-pill">Giáo viên</span>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav">
+        <a href="/" class="sidebar-link <%= currentPath === '/' ? 'active' : '' %>" title="Tổng quan">
+          <i class="bi bi-grid-1x2" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Tổng quan</span>
+        </a>
+
+        <div class="sidebar-section-label sidebar-hideable">Quản lý</div>
+
+        <a href="/classes" class="sidebar-link <%= currentPath.startsWith('/classes') ? 'active' : '' %>" title="Lớp học & Học sinh">
+          <i class="bi bi-easel2" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Lớp học & Học sinh</span>
+        </a>
+        <a href="/schedule" class="sidebar-link <%= currentPath.startsWith('/schedule') ? 'active' : '' %>" title="Lịch dạy & Điểm danh">
+          <i class="bi bi-calendar-week" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Lịch dạy & Điểm danh</span>
+        </a>
+        <a href="/students" class="sidebar-link <%= currentPath.startsWith('/students') ? 'active' : '' %>" title="Tra cứu tất cả Học sinh">
+          <i class="bi bi-person-lines-fill" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Tra cứu Học sinh</span>
+        </a>
+
+        <div class="sidebar-section-label sidebar-hideable">Tài chính</div>
+
+        <a href="/tuition" class="sidebar-link <%= currentPath.startsWith('/tuition') ? 'active' : '' %>" title="Học phí tháng & Zalo">
+          <i class="bi bi-coin" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Học phí & Gửi Zalo</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-footer">
+        <a href="/settings" class="sidebar-settings-btn <%= currentPath.startsWith('/settings') ? 'active' : '' %>" title="Cài đặt hệ thống">
+          <i class="bi bi-gear" aria-hidden="true"></i>
+          <span class="sidebar-hideable">Cài đặt hệ thống</span>
+        </a>
+
+        <form action="/logout" method="POST" class="m-0">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="sidebar-settings-btn w-100 text-danger border-0 bg-transparent" title="Đăng xuất" aria-label="Đăng xuất">
+            <i class="bi bi-box-arrow-right text-danger" aria-hidden="true"></i>
+            <span class="sidebar-hideable">Đăng xuất</span>
+          </button>
+        </form>
+      </div>
+    </aside>
+
+    <!-- Nội dung chính -->
+    <div class="app-main">
+      <header class="app-topbar">
+        <div>
+          <h1 class="h5 topbar-title mb-0"><%= typeof title !== 'undefined' ? title : 'Tổng quan' %></h1>
+          <div class="text-muted" style="font-size: 0.78rem;">Quản lý lớp dạy thêm, điểm danh & tổng kết học phí</div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <!-- Ô tìm nhanh Học sinh từ mọi trang (nhấn phím / để gõ ngay) -->
+          <form action="/students" method="GET" class="topbar-search m-0" role="search">
+            <i class="bi bi-search search-icon" aria-hidden="true"></i>
+            <input
+              type="search"
+              id="global-student-search"
+              name="q"
+              class="form-control"
+              placeholder="Tìm nhanh HS, SĐT..."
+              aria-label="Tìm nhanh học sinh hoặc số điện thoại"
+            >
+            <span class="kbd-hint" aria-hidden="true">/</span>
+          </form>
+
+          <div class="topbar-date-pill">
+            <i class="bi bi-calendar3 text-primary me-1" aria-hidden="true"></i>
+            Hôm nay: <strong class="text-dark"><%= formatDate(todayISO()) %></strong>
+          </div>
+        </div>
+      </header>
+
+      <main class="app-content">
+        <% if (flash) { %>
+          <div id="app-flash-banner" class="alert alert-<%= flash.type === 'error' ? 'danger' : 'success' %> alert-dismissible fade show shadow-sm mb-4" role="alert">
+            <i class="bi <%= flash.type === 'error' ? 'bi-exclamation-triangle-fill' : 'bi-check-circle-fill' %> me-2" aria-hidden="true"></i>
+            <%= flash.message %>
+            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng thông báo"></button>
+          </div>
+        <% } %>
+
+        <%- body %>
+      </main>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    (function () {
+      // 1. Phím tắt "/" mở nhanh ô Tìm học sinh từ bất kỳ màn hình nào
+      const globalSearch = document.getElementById('global-student-search');
+      document.addEventListener('keydown', function (e) {
+        if (e.key === '/' && globalSearch) {
+          const tag = (document.activeElement && document.activeElement.tagName) || '';
+          if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+            e.preventDefault();
+            globalSearch.focus();
+            globalSearch.select();
+          }
+        }
+      });
+
+      // 3. Hiển thị trực tiếp số tiền dạng "150.000đ" ngay dưới mọi ô nhập tiền để chống nhầm số 0
+      const moneyInputs = document.querySelectorAll(
+        'input[name="fee_per_session"], input[name="fee_snapshot"], input[name="paid_amount"]'
+      );
+      moneyInputs.forEach(function (inp) {
+        const hint = document.createElement('div');
+        hint.className = 'vnd-live-hint';
+        inp.insertAdjacentElement('afterend', hint);
+
+        function updateVndHint() {
+          const num = Number(String(inp.value || '').replace(/[^\d]/g, ''));
+          hint.textContent = inp.value !== '' && !Number.isNaN(num)
+            ? '= ' + num.toLocaleString('vi-VN') + 'đ'
+            : '';
+        }
+        inp.addEventListener('input', updateVndHint);
+        updateVndHint();
+      });
+
+      // 4. Chống bấm đúp & phản hồi trạng thái "Đang xử lý..." khi gửi biểu mẫu POST
+      document.querySelectorAll('form[method="POST"], form[method="post"]').forEach(function (form) {
+        form.addEventListener('submit', function () {
+          const btn = form.querySelector('button[type="submit"]');
+          if (!btn || btn.dataset.submitting === '1') return;
+          btn.dataset.submitting = '1';
+          setTimeout(function () { btn.disabled = true; }, 0);
+        });
+      });
+
+      // 5. Tự ẩn thông báo thành công sau 5 giây cho gọn màn hình
+      const flashEl = document.getElementById('app-flash-banner');
+      if (flashEl && flashEl.classList.contains('alert-success')) {
+        setTimeout(function () {
+          try { bootstrap.Alert.getOrCreateInstance(flashEl).close(); } catch (_) {}
+        }, 5000);
+      }
+    })();
+  </script>
+</body>
+</html>

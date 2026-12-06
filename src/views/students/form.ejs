@@ -1,0 +1,79 @@
+<div class="mb-3">
+  <a href="<%= isEdit ? '/students/' + student.id : '/students' %>" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại
+  </a>
+</div>
+
+<div class="card-clean p-4" style="max-width: 780px;">
+  <h2 class="h5 fw-bold mb-4"><%= isEdit ? 'Cập nhật thông tin Học sinh' : 'Thêm Học sinh mới' %></h2>
+
+  <% if (error) { %>
+    <div class="alert alert-danger py-2 small">
+      <i class="bi bi-exclamation-circle-fill me-1"></i> <%= error %>
+    </div>
+  <% } %>
+
+  <form action="<%= isEdit ? '/students/' + student.id : '/students' %>" method="POST">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Họ và tên học sinh <span class="text-danger">*</span></label>
+        <input type="text" name="full_name" class="form-control" value="<%= student.full_name %>" placeholder="VD: Nguyễn Minh Anh" required autofocus>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Khối / Lớp</label>
+        <select name="grade" class="form-select">
+          <option value="">-- Chọn --</option>
+          <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
+            <option value="<%= g %>" <%= student.grade === g ? 'selected' : '' %>><%= g === 'Ôn thi ĐH' ? g : 'Lớp ' + g %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Trạng thái</label>
+        <select name="status" class="form-select">
+          <option value="active" <%= student.status === 'active' ? 'selected' : '' %>>Đang học</option>
+          <option value="inactive" <%= student.status === 'inactive' ? 'selected' : '' %>>Đã nghỉ</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-7">
+        <label class="form-label fw-semibold">Trường đang học</label>
+        <input type="text" name="school" class="form-control" value="<%= student.school %>" placeholder="VD: THPT Chu Văn An">
+      </div>
+      <div class="col-md-5">
+        <label class="form-label fw-semibold">SĐT Học sinh</label>
+        <input type="text" name="student_phone" class="form-control" value="<%= student.student_phone %>" placeholder="VD: 0987654321">
+      </div>
+    </div>
+
+    <hr class="my-4">
+    <h3 class="h6 fw-bold mb-3"><i class="bi bi-chat-dots-fill text-primary me-2"></i>Thông tin Phụ huynh (dùng để gửi Zalo cuối tháng)</h3>
+
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Tên Phụ huynh</label>
+        <input type="text" name="parent_name" class="form-control" value="<%= student.parent_name %>" placeholder="VD: Chị Hương (Mẹ)">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label fw-semibold">Số điện thoại Phụ huynh (Zalo)</label>
+        <input type="text" name="parent_phone" class="form-control" value="<%= student.parent_phone %>" placeholder="VD: 0912345678">
+      </div>
+    </div>
+
+    <div class="mb-4">
+      <label class="form-label fw-semibold">Ghi chú (học lực, mục tiêu, lưu ý...)</label>
+      <textarea name="note" class="form-control" rows="3" placeholder="VD: Mất gốc phần Este, mục tiêu 8+ Hoá THPTQG"><%= student.note %></textarea>
+    </div>
+
+    <div class="d-flex gap-2">
+      <button type="submit" class="btn btn-chem px-4">
+        <i class="bi bi-save me-1"></i> <%= isEdit ? 'Lưu thay đổi' : 'Thêm Học sinh' %>
+      </button>
+      <a href="<%= isEdit ? '/students/' + student.id : '/students' %>" class="btn btn-outline-secondary">Huỷ</a>
+    </div>
+  </form>
+</div>
