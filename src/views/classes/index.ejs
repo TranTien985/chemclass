@@ -9,7 +9,7 @@
 </div>
 
 <!-- Bộ lọc -->
-<div class="card-clean p-3 mb-4">
+<div class="card-clean p-3 mb-3">
   <form action="/classes" method="GET" class="row g-2 align-items-center">
     <div class="col-md-4">
       <select name="type" class="form-select">
@@ -35,6 +35,48 @@
   </form>
 </div>
 
+<!-- Thanh chọn tất cả & Thao tác hàng loạt cho Lớp học -->
+<% if (classes.length > 0) { %>
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <label class="form-check d-inline-flex align-items-center gap-2 mb-0 small fw-semibold text-muted" style="cursor: pointer;">
+      <input type="checkbox" id="select-all-classes" class="form-check-input m-0">
+      <span>Chọn tất cả lớp đang hiển thị (<%= classes.length %>)</span>
+    </label>
+  </div>
+
+  <div id="class-bulk-bar" class="card-clean p-3 mb-3 border border-primary-subtle bg-primary bg-opacity-10 d-none">
+    <form id="class-bulk-form" action="/classes/bulk" method="POST" class="d-flex flex-wrap align-items-center justify-content-between gap-2 m-0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" id="class-bulk-action" value="">
+      <div id="class-bulk-ids-container"></div>
+
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary rounded-pill px-3 py-2">
+          Đã chọn <span id="class-selected-count">0</span> lớp học
+        </span>
+        <button type="button" id="class-bulk-clear-btn" class="btn btn-sm btn-link text-decoration-none text-muted p-0">
+          Bỏ chọn
+        </button>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-outline-success bg-white class-bulk-btn" data-action="set_active">
+          <i class="bi bi-play-circle me-1"></i> Đang dạy
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-warning bg-white text-dark class-bulk-btn" data-action="set_paused">
+          <i class="bi bi-pause-circle me-1"></i> Tạm dừng
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-secondary bg-white class-bulk-btn" data-action="set_completed">
+          <i class="bi bi-check2-all me-1"></i> Kết thúc
+        </button>
+        <button type="button" class="btn btn-sm btn-danger class-bulk-btn" data-action="delete">
+          <i class="bi bi-trash-fill me-1"></i> Xoá đã chọn
+        </button>
+      </div>
+    </form>
+  </div>
+<% } %>
+
 <!-- Danh sách lớp -->
 <% if (classes.length === 0) { %>
   <div class="card-clean text-center py-5 text-muted">
@@ -48,14 +90,21 @@
   <div class="row g-3">
     <% classes.forEach(cls => { %>
       <div class="col-md-6 col-xl-4">
-        <div class="card-clean p-4 h-100 d-flex flex-column" style="border-top: 3px solid <%= cls.class_type === 'one_on_one' ? '#0ea5e9' : '#2563eb' %>;">
+        <div class="card-clean p-4 h-100 d-flex flex-column class-select-card" style="border-top: 3px solid <%= cls.class_type === 'one_on_one' ? '#0ea5e9' : '#2563eb' %>;">
           <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-            <div>
-              <span class="badge <%= cls.class_type === 'one_on_one' ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' %> mb-1">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <input
+                type="checkbox"
+                class="form-check-input m-0 class-card-check"
+                value="<%= cls.id %>"
+                aria-label="Chọn lớp <%= cls.name %>"
+                title="Tích chọn lớp này"
+              >
+              <span class="badge <%= cls.class_type === 'one_on_one' ? 'bg-info-subtle text-info-emphasis border border-info-subtle' : 'bg-primary-subtle text-primary border border-primary-subtle' %>">
                 <%= cls.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp Nhóm' %>
               </span>
               <% if (cls.grade) { %>
-                <span class="badge bg-white text-secondary border mb-1">Khối <%= cls.grade %></span>
+                <span class="badge bg-white text-secondary border">Khối <%= cls.grade %></span>
               <% } %>
             </div>
             <% if (cls.status === 'active') { %>
@@ -109,9 +158,92 @@
           <div class="mt-auto pt-3 border-top d-flex gap-2">
             <a href="/classes/<%= cls.id %>" class="btn btn-sm btn-chem flex-grow-1">Quản lý lớp & HS</a>
             <a href="/classes/<%= cls.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
+            <form
+              action="/classes/<%= cls.id %>/delete"
+              method="POST"
+              class="m-0 d-inline"
+              onsubmit="return confirm('Xoá vĩnh viễn lớp &quot;<%= cls.name %>&quot; cùng toàn bộ buổi học và điểm danh của lớp?')"
+            >
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+              <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá lớp học">
+                <i class="bi bi-trash"></i>
+              </button>
+            </form>
           </div>
         </div>
       </div>
     <% }) %>
   </div>
+
+  <script>
+    (function () {
+      const selectAll = document.getElementById('select-all-classes');
+      const bulkBar = document.getElementById('class-bulk-bar');
+      const bulkForm = document.getElementById('class-bulk-form');
+      const actionInput = document.getElementById('class-bulk-action');
+      const idsContainer = document.getElementById('class-bulk-ids-container');
+      const countEl = document.getElementById('class-selected-count');
+      const clearBtn = document.getElementById('class-bulk-clear-btn');
+      const cardChecks = Array.from(document.querySelectorAll('.class-card-check'));
+
+      function syncSelectionUI() {
+        const checked = cardChecks.filter((cb) => cb.checked);
+        const count = checked.length;
+
+        countEl.textContent = String(count);
+        bulkBar.classList.toggle('d-none', count === 0);
+
+        selectAll.checked = count > 0 && count === cardChecks.length;
+        selectAll.indeterminate = count > 0 && count < cardChecks.length;
+
+        cardChecks.forEach((cb) => {
+          const card = cb.closest('.class-select-card');
+          if (card) card.classList.toggle('border-primary', cb.checked);
+        });
+      }
+
+      selectAll.addEventListener('change', () => {
+        cardChecks.forEach((cb) => {
+          cb.checked = selectAll.checked;
+        });
+        syncSelectionUI();
+      });
+
+      cardChecks.forEach((cb) => cb.addEventListener('change', syncSelectionUI));
+
+      clearBtn.addEventListener('click', () => {
+        cardChecks.forEach((cb) => {
+          cb.checked = false;
+        });
+        syncSelectionUI();
+      });
+
+      document.querySelectorAll('.class-bulk-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const checked = cardChecks.filter((cb) => cb.checked);
+          if (checked.length === 0) return;
+
+          const action = btn.dataset.action;
+          if (action === 'delete') {
+            const ok = confirm(
+              `Bạn có chắc chắn muốn XOÁ VĨNH VIỄN ${checked.length} lớp học đã chọn cùng toàn bộ lịch dạy và điểm danh của các lớp này không?`
+            );
+            if (!ok) return;
+          }
+
+          idsContainer.innerHTML = '';
+          checked.forEach((cb) => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'class_ids';
+            inp.value = cb.value;
+            idsContainer.appendChild(inp);
+          });
+
+          actionInput.value = action;
+          bulkForm.submit();
+        });
+      });
+    })();
+  </script>
 <% } %>

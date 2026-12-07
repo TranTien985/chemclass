@@ -49,6 +49,52 @@
   </form>
 </div>
 
+<!-- Thanh thao tác hàng loạt (hiện khi tích chọn ít nhất 1 học sinh) -->
+<% if (students.length > 0) { %>
+  <div id="student-bulk-bar" class="card-clean p-3 mb-3 border border-primary-subtle bg-primary bg-opacity-10 d-none">
+    <form id="student-bulk-form" action="/students/bulk" method="POST" class="d-flex flex-wrap align-items-center justify-content-between gap-2 m-0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="action" id="student-bulk-action" value="">
+      <div id="student-bulk-ids-container"></div>
+
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge bg-primary rounded-pill px-3 py-2">
+          Đã chọn <span id="student-selected-count">0</span> học sinh
+        </span>
+        <button type="button" id="student-bulk-clear-btn" class="btn btn-sm btn-link text-decoration-none text-muted p-0">
+          Bỏ chọn
+        </button>
+      </div>
+
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <% if (typeof activeClasses !== 'undefined' && activeClasses.length > 0) { %>
+          <div class="input-group input-group-sm" style="width: auto;">
+            <select name="target_class_id" id="student-bulk-class-select" class="form-select form-select-sm">
+              <option value="">-- Chọn lớp để ghép --</option>
+              <% activeClasses.forEach(c => { %>
+                <option value="<%= c.id %>"><%= c.name %></option>
+              <% }) %>
+            </select>
+            <button type="button" class="btn btn-outline-primary student-bulk-btn" data-action="add_to_class">
+              <i class="bi bi-journal-plus me-1"></i> Thêm vào lớp
+            </button>
+          </div>
+        <% } %>
+
+        <button type="button" class="btn btn-sm btn-outline-secondary bg-white student-bulk-btn" data-action="set_inactive">
+          <i class="bi bi-archive me-1"></i> Đánh dấu Đã nghỉ
+        </button>
+        <button type="button" class="btn btn-sm btn-outline-success bg-white student-bulk-btn" data-action="set_active">
+          <i class="bi bi-check2-circle me-1"></i> Kích hoạt Đang học
+        </button>
+        <button type="button" class="btn btn-sm btn-danger student-bulk-btn" data-action="delete">
+          <i class="bi bi-trash-fill me-1"></i> Xoá đã chọn
+        </button>
+      </div>
+    </form>
+  </div>
+<% } %>
+
 <!-- Bảng danh sách -->
 <div class="card-clean overflow-hidden">
   <% if (students.length === 0) { %>
@@ -64,6 +110,15 @@
       <table class="table table-hover align-middle mb-0">
         <thead class="table-light">
           <tr>
+            <th style="width: 44px;" class="text-center">
+              <input
+                type="checkbox"
+                id="select-all-students"
+                class="form-check-input"
+                title="Chọn / Bỏ chọn tất cả"
+                aria-label="Chọn tất cả học sinh"
+              >
+            </th>
             <th>Học sinh</th>
             <th>Khối / Trường</th>
             <th>Phụ huynh & Zalo</th>
@@ -74,7 +129,15 @@
         </thead>
         <tbody>
           <% students.forEach(st => { %>
-            <tr>
+            <tr data-student-row="<%= st.id %>">
+              <td class="text-center">
+                <input
+                  type="checkbox"
+                  class="form-check-input student-row-check"
+                  value="<%= st.id %>"
+                  aria-label="Chọn <%= st.full_name %>"
+                >
+              </td>
               <td>
                 <a href="/students/<%= st.id %>" class="fw-semibold text-decoration-none text-dark">
                   <%= st.full_name %>
@@ -108,8 +171,21 @@
                 <% } %>
               </td>
               <td class="text-end">
-                <a href="/students/<%= st.id %>" class="btn btn-sm btn-outline-primary me-1">Chi tiết</a>
-                <a href="/students/<%= st.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
+                <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                  <a href="/students/<%= st.id %>" class="btn btn-sm btn-outline-primary">Chi tiết</a>
+                  <a href="/students/<%= st.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
+                  <form
+                    action="/students/<%= st.id %>/delete"
+                    method="POST"
+                    class="m-0 d-inline"
+                    onsubmit="return confirm('Xoá vĩnh viễn học sinh &quot;<%= st.full_name %>&quot; cùng toàn bộ điểm danh và phiếu học phí của em này?')"
+                  >
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá học sinh">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </div>
               </td>
             </tr>
           <% }) %>
@@ -118,3 +194,84 @@
     </div>
   <% } %>
 </div>
+
+<% if (students.length > 0) { %>
+  <script>
+    (function () {
+      const selectAll = document.getElementById('select-all-students');
+      const bulkBar = document.getElementById('student-bulk-bar');
+      const bulkForm = document.getElementById('student-bulk-form');
+      const actionInput = document.getElementById('student-bulk-action');
+      const idsContainer = document.getElementById('student-bulk-ids-container');
+      const countEl = document.getElementById('student-selected-count');
+      const clearBtn = document.getElementById('student-bulk-clear-btn');
+      const classSelect = document.getElementById('student-bulk-class-select');
+      const rowChecks = Array.from(document.querySelectorAll('.student-row-check'));
+
+      function syncSelectionUI() {
+        const checked = rowChecks.filter((cb) => cb.checked);
+        const count = checked.length;
+
+        countEl.textContent = String(count);
+        bulkBar.classList.toggle('d-none', count === 0);
+
+        selectAll.checked = count > 0 && count === rowChecks.length;
+        selectAll.indeterminate = count > 0 && count < rowChecks.length;
+
+        rowChecks.forEach((cb) => {
+          const tr = cb.closest('tr');
+          if (tr) tr.classList.toggle('table-primary', cb.checked);
+        });
+      }
+
+      selectAll.addEventListener('change', () => {
+        rowChecks.forEach((cb) => {
+          cb.checked = selectAll.checked;
+        });
+        syncSelectionUI();
+      });
+
+      rowChecks.forEach((cb) => cb.addEventListener('change', syncSelectionUI));
+
+      clearBtn.addEventListener('click', () => {
+        rowChecks.forEach((cb) => {
+          cb.checked = false;
+        });
+        syncSelectionUI();
+      });
+
+      document.querySelectorAll('.student-bulk-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const checked = rowChecks.filter((cb) => cb.checked);
+          if (checked.length === 0) return;
+
+          const action = btn.dataset.action;
+          if (action === 'add_to_class' && (!classSelect || !classSelect.value)) {
+            alert('Vui lòng chọn một lớp học trước khi bấm Thêm vào lớp.');
+            if (classSelect) classSelect.focus();
+            return;
+          }
+
+          if (action === 'delete') {
+            const ok = confirm(
+              `Bạn có chắc chắn muốn XOÁ VĨNH VIỄN ${checked.length} học sinh đã chọn cùng dữ liệu điểm danh và học phí của các em không?`
+            );
+            if (!ok) return;
+          }
+
+          idsContainer.innerHTML = '';
+          checked.forEach((cb) => {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = 'student_ids';
+            inp.value = cb.value;
+            idsContainer.appendChild(inp);
+          });
+
+          actionInput.value = action;
+          bulkForm.submit();
+        });
+      });
+    })();
+  </script>
+<% } %>

@@ -10,6 +10,17 @@
     <a href="/classes/<%= cls.id %>/edit" class="btn btn-sm btn-outline-primary">
       <i class="bi bi-pencil-square me-1"></i> Sửa Lớp / Lịch / Đơn giá
     </a>
+    <form
+      action="/classes/<%= cls.id %>/delete"
+      method="POST"
+      class="m-0 d-inline"
+      onsubmit="return confirm('Xoá vĩnh viễn lớp &quot;<%= cls.name %>&quot; cùng toàn bộ lịch học và điểm danh của lớp?')"
+    >
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn btn-sm btn-outline-danger">
+        <i class="bi bi-trash me-1"></i> Xoá lớp
+      </button>
+    </form>
   </div>
 </div>
 

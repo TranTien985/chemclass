@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { Student, Class, Enrollment, Invoice, Attendance } = db.models;
-const { normalizePhone } = require('../utils/format');
+const { normalizePhone, todayISO } = require('../utils/format');
 
 function escapeRegex(str) {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -31,17 +31,21 @@ async function listStudents(req, res) {
     ];
   }
 
-  const [studentDocs, activeClasses, activeCount, inactiveCount, totalCount] =
+  const [studentDocs, activeClassDocs, activeCount, inactiveCount, totalCount] =
     await Promise.all([
       Student.find(filter).lean(),
-      Class.find({ status: 'active' }).select('_id').lean(),
+      Class.find({ status: 'active' }).select('name class_type').lean(),
       Student.countDocuments({ status: 'active' }),
       Student.countDocuments({ status: 'inactive' }),
       Student.countDocuments({})
     ]);
 
   const studentIds = studentDocs.map((s) => s._id);
-  const activeClassIds = activeClasses.map((c) => c._id);
+  const activeClassIds = activeClassDocs.map((c) => c._id);
+
+  const activeClasses = activeClassDocs
+    .map((c) => ({ ...c, id: String(c._id) }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
 
   const activeEnrollments =
     studentIds.length > 0 && activeClassIds.length > 0
@@ -74,6 +78,7 @@ async function listStudents(req, res) {
   return res.render('students/index', {
     title: 'Quản lý Học sinh',
     students,
+    activeClasses,
     counts: {
       active_count: activeCount,
       inactive_count: inactiveCount,
@@ -274,6 +279,101 @@ async function postToggleStatus(req, res) {
   return res.redirect(`/students/${id}`);
 }
 
+async function deleteStudentsByIds(ids) {
+  const validIds = Array.from(
+    new Set((ids || []).map((x) => String(x || '').trim()).filter((x) => db.isValidId(x)))
+  );
+  if (validIds.length === 0) return 0;
+
+  await Promise.all([
+    Enrollment.deleteMany({ student_id: { $in: validIds } }),
+    Attendance.deleteMany({ student_id: { $in: validIds } }),
+    Invoice.deleteMany({ student_id: { $in: validIds } })
+  ]);
+  const res = await Student.deleteMany({ _id: { $in: validIds } });
+  return Number(res.deletedCount || 0);
+}
+
+async function postDeleteStudent(req, res) {
+  const id = String(req.params.id || '').trim();
+  const student = db.isValidId(id) ? await Student.findById(id).select('full_name').lean() : null;
+  if (!student) {
+    req.flash('error', 'Không tìm thấy học sinh.');
+    return res.redirect('/students');
+  }
+
+  await deleteStudentsByIds([id]);
+  req.flash('success', `Đã xoá vĩnh viễn học sinh "${student.full_name}" cùng dữ liệu liên quan.`);
+  return res.redirect('/students');
+}
+
+async function postBulkActionStudents(req, res) {
+  const action = String(req.body.action || '').trim();
+  const rawIds = req.body.student_ids;
+  const studentIds = Array.from(
+    new Set(
+      (Array.isArray(rawIds) ? rawIds : rawIds ? [rawIds] : [])
+        .map((x) => String(x || '').trim())
+        .filter((x) => db.isValidId(x))
+    )
+  );
+
+  if (studentIds.length === 0) {
+    req.flash('error', 'Vui lòng tích chọn ít nhất 1 học sinh.');
+    return res.redirect('/students');
+  }
+
+  if (action === 'delete') {
+    const count = await deleteStudentsByIds(studentIds);
+    req.flash(
+      'success',
+      `Đã xoá vĩnh viễn ${count} học sinh cùng dữ liệu điểm danh/học phí liên quan.`
+    );
+  } else if (action === 'set_inactive') {
+    const upd = await Student.updateMany(
+      { _id: { $in: studentIds } },
+      { $set: { status: 'inactive' } }
+    );
+    req.flash('success', `Đã chuyển ${upd.modifiedCount} học sinh sang trạng thái Đã nghỉ.`);
+  } else if (action === 'set_active') {
+    const upd = await Student.updateMany(
+      { _id: { $in: studentIds } },
+      { $set: { status: 'active' } }
+    );
+    req.flash('success', `Đã kích hoạt lại ${upd.modifiedCount} học sinh sang Đang học.`);
+  } else if (action === 'add_to_class') {
+    const targetClassId = String(req.body.target_class_id || '').trim();
+    const cls = db.isValidId(targetClassId)
+      ? await Class.findById(targetClassId).select('name start_date').lean()
+      : null;
+    if (!cls) {
+      req.flash('error', 'Vui lòng chọn lớp học hợp lệ để thêm học sinh.');
+      return res.redirect('/students');
+    }
+    const joinDate = cls.start_date || todayISO();
+    await Enrollment.bulkWrite(
+      studentIds.map((sid) => ({
+        updateOne: {
+          filter: { class_id: cls._id, student_id: sid },
+          update: {
+            $set: {
+              status: 'active',
+              joined_date: joinDate,
+              left_date: null
+            }
+          },
+          upsert: true
+        }
+      }))
+    );
+    req.flash('success', `Đã thêm ${studentIds.length} học sinh vào lớp "${cls.name}".`);
+  } else {
+    req.flash('error', 'Thao tác hàng loạt không hợp lệ.');
+  }
+
+  return res.redirect('/students');
+}
+
 module.exports = {
   listStudents,
   getNewStudent,
@@ -281,5 +381,7 @@ module.exports = {
   getStudentDetail,
   getEditStudent,
   postUpdateStudent,
-  postToggleStatus
+  postToggleStatus,
+  postDeleteStudent,
+  postBulkActionStudents
 };

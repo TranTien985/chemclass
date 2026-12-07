@@ -636,6 +636,85 @@ async function postRejoinStudentToClass(req, res) {
   return res.redirect(`/classes/${classId}`);
 }
 
+async function deleteClassesByIds(ids) {
+  const validIds = Array.from(
+    new Set((ids || []).map((x) => String(x || '').trim()).filter((x) => db.isValidId(x)))
+  );
+  if (validIds.length === 0) return 0;
+
+  const sessionDocs = await Session.find({ class_id: { $in: validIds } })
+    .select('_id')
+    .lean();
+  const sessionIds = sessionDocs.map((s) => s._id);
+
+  await Promise.all([
+    sessionIds.length > 0
+      ? Attendance.deleteMany({ session_id: { $in: sessionIds } })
+      : Promise.resolve(),
+    Session.deleteMany({ class_id: { $in: validIds } }),
+    Enrollment.deleteMany({ class_id: { $in: validIds } })
+  ]);
+  const res = await Class.deleteMany({ _id: { $in: validIds } });
+  return Number(res.deletedCount || 0);
+}
+
+async function postDeleteClass(req, res) {
+  const id = String(req.params.id || '').trim();
+  const cls = db.isValidId(id) ? await Class.findById(id).select('name').lean() : null;
+  if (!cls) {
+    req.flash('error', 'Không tìm thấy lớp học.');
+    return res.redirect('/classes');
+  }
+
+  await deleteClassesByIds([id]);
+  req.flash('success', `Đã xoá lớp học "${cls.name}" cùng lịch dạy và điểm danh của lớp.`);
+  return res.redirect('/classes');
+}
+
+async function postBulkActionClasses(req, res) {
+  const action = String(req.body.action || '').trim();
+  const rawIds = req.body.class_ids;
+  const classIds = Array.from(
+    new Set(
+      (Array.isArray(rawIds) ? rawIds : rawIds ? [rawIds] : [])
+        .map((x) => String(x || '').trim())
+        .filter((x) => db.isValidId(x))
+    )
+  );
+
+  if (classIds.length === 0) {
+    req.flash('error', 'Vui lòng tích chọn ít nhất 1 lớp học.');
+    return res.redirect('/classes');
+  }
+
+  if (action === 'delete') {
+    const count = await deleteClassesByIds(classIds);
+    req.flash('success', `Đã xoá vĩnh viễn ${count} lớp học cùng lịch dạy liên quan.`);
+  } else if (action === 'set_active') {
+    const upd = await Class.updateMany(
+      { _id: { $in: classIds } },
+      { $set: { status: 'active' } }
+    );
+    req.flash('success', `Đã chuyển ${upd.modifiedCount} lớp sang trạng thái Đang dạy.`);
+  } else if (action === 'set_paused') {
+    const upd = await Class.updateMany(
+      { _id: { $in: classIds } },
+      { $set: { status: 'paused' } }
+    );
+    req.flash('success', `Đã chuyển ${upd.modifiedCount} lớp sang trạng thái Tạm dừng.`);
+  } else if (action === 'set_completed') {
+    const upd = await Class.updateMany(
+      { _id: { $in: classIds } },
+      { $set: { status: 'completed' } }
+    );
+    req.flash('success', `Đã chuyển ${upd.modifiedCount} lớp sang trạng thái Đã kết thúc.`);
+  } else {
+    req.flash('error', 'Thao tác hàng loạt không hợp lệ.');
+  }
+
+  return res.redirect('/classes');
+}
+
 module.exports = {
   listClasses,
   getNewClass,
@@ -647,5 +726,7 @@ module.exports = {
   postUpdateStudentInClass,
   postAddStudentsToClass,
   postRemoveStudentFromClass,
-  postRejoinStudentToClass
+  postRejoinStudentToClass,
+  postDeleteClass,
+  postBulkActionClasses
 };

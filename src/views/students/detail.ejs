@@ -14,9 +14,20 @@
     </a>
     <form action="/students/<%= student.id %>/toggle-status" method="POST" class="m-0">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-      <button type="submit" class="btn btn-sm <%= student.status === 'active' ? 'btn-outline-danger' : 'btn-outline-success' %>">
+      <button type="submit" class="btn btn-sm <%= student.status === 'active' ? 'btn-outline-secondary' : 'btn-outline-success' %>">
         <i class="bi <%= student.status === 'active' ? 'bi-archive' : 'bi-arrow-counterclockwise' %> me-1"></i>
         <%= student.status === 'active' ? 'Đánh dấu Đã nghỉ' : 'Kích hoạt lại' %>
+      </button>
+    </form>
+    <form
+      action="/students/<%= student.id %>/delete"
+      method="POST"
+      class="m-0"
+      onsubmit="return confirm('Xoá vĩnh viễn học sinh &quot;<%= student.full_name %>&quot; cùng toàn bộ điểm danh và học phí?')"
+    >
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <button type="submit" class="btn btn-sm btn-outline-danger">
+        <i class="bi bi-trash me-1"></i> Xoá học sinh
       </button>
     </form>
   </div>
