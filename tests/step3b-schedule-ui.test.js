@@ -8,7 +8,7 @@ process.env.NODE_ENV = 'test';
 const { startTestMongo, stopTestMongo } = require('./helpers/mongoTestHelper');
 const app = require('../src/app');
 const db = require('../src/config/db');
-const { Student, Class, Enrollment, Session, Attendance } = db.models;
+const { Student, Class, Enrollment, Session, Attendance, Invoice } = db.models;
 
 let server;
 let baseUrl;
@@ -174,4 +174,48 @@ test('1. Sinh lịch qua web, xem tuần/tháng, điểm danh buổi học và b
   assert.equal(att1.status, 'present');
   assert.equal(att2.status, 'absent');
   assert.equal(att2.note, 'Nghỉ ốm');
+});
+
+test('2. Tích nhanh Dạy / Nghỉ ngay trên ô lịch tuần và tự động cập nhật học phí tháng', async () => {
+  const cls = await Class.findOne({ name: 'Hoá 11 Nhóm Tối' }).lean();
+  const sess09 = await Session.findOne({
+    class_id: cls._id,
+    session_date: '2026-12-09'
+  }).lean();
+  assert.ok(sess09);
+
+  const weekPage = await request('GET', '/schedule?view=week&date=2026-12-07');
+  assert.equal(weekPage.status, 200);
+  assert.match(weekPage.body, /quick-status/);
+  const csrf = extractCsrf(weekPage.body);
+
+  // Tích nhanh "Dạy" -> chốt buổi completed, điểm danh tất cả học sinh có mặt & tính học phí
+  const teachRes = await request('POST', `/schedule/sessions/${sess09._id}/quick-status`, {
+    _csrf: csrf,
+    action: 'teach',
+    redirect_to: '/schedule?view=week&date=2026-12-07'
+  });
+  assert.equal(teachRes.status, 302);
+  assert.equal(teachRes.headers.location, '/schedule?view=week&date=2026-12-07');
+
+  const afterTeach = await Session.findById(sess09._id).lean();
+  assert.equal(afterTeach.status, 'completed');
+  const attCount = await Attendance.countDocuments({ session_id: sess09._id, status: 'present' });
+  assert.equal(attCount, 2);
+
+  // Tích nhanh "Nghỉ" -> huỷ buổi và cập nhật lại học phí
+  const cancelRes = await request('POST', `/schedule/sessions/${sess09._id}/quick-status`, {
+    _csrf: csrf,
+    action: 'cancel',
+    redirect_to: '/schedule?view=week&date=2026-12-07'
+  });
+  assert.equal(cancelRes.status, 302);
+
+  const afterCancel = await Session.findById(sess09._id).lean();
+  assert.equal(afterCancel.status, 'cancelled');
+
+  // Kiểm tra học phí tháng 2026-12 của Trần Bình (buổi 02/12 vắng, buổi 09/12 đã tích nghỉ -> không bị tính tiền)
+  const binh = await Student.findOne({ full_name: 'Trần Bình' }).lean();
+  const binhInv = await Invoice.findOne({ student_id: binh._id, month_key: '2026-12' }).lean();
+  assert.equal(binhInv, null);
 });

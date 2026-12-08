@@ -127,40 +127,68 @@
             <% if (daySessions.length === 0) { %>
               <div class="text-center text-muted small my-auto opacity-50">Trống</div>
             <% } else { %>
+              <% const currentScheduleUrl = `/schedule?view=week&date=${weekRange.monday}${selectedClassId ? '&classId=' + selectedClassId : ''}`; %>
               <% daySessions.forEach(s => { %>
-                <a
-                  href="/schedule/sessions/<%= s.id %>"
+                <div
                   class="session-tile <%= s.status === 'cancelled' ? 'is-cancelled' : s.status === 'completed' ? 'is-completed' : '' %> <%= s.has_conflict ? 'is-conflict' : '' %>"
                 >
-                  <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="fw-bold small text-primary"><%= s.start_time %>–<%= s.end_time %></span>
-                    <% if (s.has_conflict) { %>
-                      <span class="badge bg-danger" title="Trùng giờ dạy!">Trùng</span>
-                    <% } else if (s.status === 'completed') { %>
-                      <span class="badge bg-success"><i class="bi bi-check2"></i></span>
-                    <% } else if (s.status === 'cancelled') { %>
-                      <span class="badge bg-secondary">Nghỉ</span>
-                    <% } %>
-                  </div>
+                  <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                      <span class="fw-bold small text-primary"><%= s.start_time %>–<%= s.end_time %></span>
+                      <% if (s.has_conflict) { %>
+                        <span class="badge bg-danger" title="Trùng giờ dạy!">Trùng</span>
+                      <% } else if (s.status === 'completed') { %>
+                        <span class="badge bg-success"><i class="bi bi-check2"></i></span>
+                      <% } else if (s.status === 'cancelled') { %>
+                        <span class="badge bg-secondary">Nghỉ</span>
+                      <% } %>
+                    </div>
 
-                  <div class="fw-semibold small text-dark text-truncate <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
-                    <%= s.class_name %>
-                  </div>
+                    <div class="fw-semibold small text-dark text-truncate <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
+                      <%= s.class_name %>
+                    </div>
 
-                  <div class="d-flex flex-wrap gap-1 mt-1">
-                    <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
-                      <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
-                    </span>
-                    <% if (s.is_makeup) { %>
-                      <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
-                    <% } %>
-                    <% if (s.status === 'completed') { %>
-                      <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">
-                        <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
+                    <div class="d-flex flex-wrap gap-1 mt-1">
+                      <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
+                        <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
                       </span>
-                    <% } %>
-                  </div>
-                </a>
+                      <% if (s.is_makeup) { %>
+                        <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
+                      <% } %>
+                      <% if (s.status === 'completed') { %>
+                        <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">
+                          <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
+                        </span>
+                      <% } %>
+                    </div>
+                  </a>
+
+                  <!-- Nút chọn nhanh 2 trạng thái: Dạy học / Nghỉ -->
+                  <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="mt-2 pt-2 border-top d-flex gap-1 m-0">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="hidden" name="redirect_to" value="<%= currentScheduleUrl %>">
+                    <button
+                      type="submit"
+                      name="action"
+                      value="teach"
+                      class="btn btn-xs flex-fill py-1 fw-semibold <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success' %>"
+                      style="font-size: 0.72rem;"
+                      title="Tích đã dạy & điểm danh có mặt"
+                    >
+                      <i class="bi bi-check2-circle me-1"></i>Dạy
+                    </button>
+                    <button
+                      type="submit"
+                      name="action"
+                      value="cancel"
+                      class="btn btn-xs flex-fill py-1 fw-semibold <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>"
+                      style="font-size: 0.72rem;"
+                      title="Tích nghỉ buổi này (không tính học phí)"
+                    >
+                      <i class="bi bi-x-circle me-1"></i>Nghỉ
+                    </button>
+                  </form>
+                </div>
               <% }) %>
             <% } %>
           </div>
@@ -232,9 +260,21 @@
                     <% } %>
                   </td>
                   <td class="text-end">
-                    <a href="/schedule/sessions/<%= s.id %>" class="btn btn-sm <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %>">
-                      <%= s.status === 'planned' ? 'Điểm danh' : 'Chi tiết' %>
-                    </a>
+                    <div class="d-inline-flex align-items-center justify-content-end gap-1">
+                      <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="d-inline-flex gap-1 m-0">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <input type="hidden" name="redirect_to" value="/schedule?view=month&month=<%= monthRange.monthKey %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>">
+                        <button type="submit" name="action" value="teach" class="btn btn-sm <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success' %>" title="Tích Dạy & điểm danh có mặt">
+                          Dạy
+                        </button>
+                        <button type="submit" name="action" value="cancel" class="btn btn-sm <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>" title="Tích Nghỉ (0đ)">
+                          Nghỉ
+                        </button>
+                      </form>
+                      <a href="/schedule/sessions/<%= s.id %>" class="btn btn-sm <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %>">
+                        <%= s.status === 'planned' ? 'Điểm danh' : 'Chi tiết' %>
+                      </a>
+                    </div>
                   </td>
                 </tr>
               <% }) %>

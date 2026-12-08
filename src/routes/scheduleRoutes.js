@@ -11,6 +11,7 @@ router.post('/generate', asyncHandler(scheduleController.postGenerateSessions));
 router.post('/sessions', asyncHandler(scheduleController.postCreateSession));
 
 router.get('/sessions/:id', asyncHandler(scheduleController.getSessionDetail));
+router.post('/sessions/:id/quick-status', asyncHandler(scheduleController.postQuickSessionStatus));
 router.post('/sessions/:id/attendance', asyncHandler(scheduleController.postSaveAttendance));
 router.post('/sessions/:id/update', asyncHandler(scheduleController.postUpdateSession));
 router.post('/sessions/:id/cancel', asyncHandler(scheduleController.postCancelSession));

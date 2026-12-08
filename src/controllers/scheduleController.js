@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const { Class, Session } = db.models;
-const { todayISO, currentMonthKey } = require('../utils/format');
+const { todayISO, currentMonthKey, formatDate } = require('../utils/format');
 const scheduleService = require('../services/scheduleService');
 const calendarExportService = require('../services/calendarExportService');
 const tuitionService = require('../services/tuitionService');
@@ -181,6 +181,55 @@ async function getSessionDetail(req, res) {
   });
 }
 
+async function postQuickSessionStatus(req, res) {
+  const id = String(req.params.id || '').trim();
+  const action = String(req.body.action || '').trim();
+  const rawRedirect = String(req.body.redirect_to || '/schedule');
+  const redirectBack = rawRedirect.startsWith('/') ? rawRedirect : '/schedule';
+
+  try {
+    const detail = await scheduleService.getSessionDetailWithRoster(id);
+    if (!detail) {
+      req.flash('error', 'Không tìm thấy buổi học.');
+      return res.redirect(redirectBack);
+    }
+
+    if (action === 'cancel') {
+      if (detail.session.status === 'cancelled') {
+        req.flash('success', `Buổi "${detail.session.class_name}" đang ở trạng thái Nghỉ.`);
+      } else {
+        await scheduleService.cancelSession(id, 'Nghỉ');
+        await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
+        req.flash(
+          'success',
+          `Đã tích Nghỉ buổi "${detail.session.class_name}" (${formatDate(detail.session.session_date)}) — 0đ.`
+        );
+      }
+    } else if (action === 'teach') {
+      if (detail.session.status === 'cancelled') {
+        await scheduleService.restoreSession(id, { allowConflict: true });
+      }
+      const records = detail.roster.map((r) => ({
+        studentId: r.student_id,
+        status: 'present',
+        note: r.attendance_note || ''
+      }));
+      const result = await scheduleService.saveAttendance(id, { records });
+      await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
+      req.flash(
+        'success',
+        `Đã điểm danh Dạy buổi "${detail.session.class_name}" (${result.presentCount} có mặt).`
+      );
+    } else {
+      req.flash('error', 'Thao tác không hợp lệ.');
+    }
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể cập nhật trạng thái buổi học.');
+  }
+
+  return res.redirect(redirectBack);
+}
+
 async function postSaveAttendance(req, res) {
   const id = String(req.params.id || '').trim();
   const studentIdsRaw = req.body.student_ids;
@@ -319,6 +368,7 @@ module.exports = {
   postGenerateSessions,
   postCreateSession,
   getSessionDetail,
+  postQuickSessionStatus,
   postSaveAttendance,
   postUpdateSession,
   postCancelSession,
