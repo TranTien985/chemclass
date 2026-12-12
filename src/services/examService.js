@@ -104,7 +104,7 @@ function normalizeQuestions(rawQuestions) {
     const parsedPoints = Number(String(raw?.points ?? defaultPoints).replace(',', '.'));
     const points =
       Number.isFinite(parsedPoints) && parsedPoints >= 0
-        ? roundScore(parsedPoints)
+        ? Math.round(parsedPoints * 10000) / 10000
         : defaultPoints;
 
     const q = {
