@@ -145,6 +145,172 @@ const invoiceSchema = new Schema(
 invoiceSchema.index({ student_id: 1, month_key: 1 }, { unique: true });
 invoiceSchema.index({ month_key: 1, payment_status: 1 });
 
+const topicSchema = new Schema(
+  {
+    code: { type: String, required: true, unique: true, trim: true },
+    name: { type: String, required: true, trim: true },
+    grade: { type: Number, enum: [6, 7, 8, 9, 10, 11, 12], required: true },
+    order: { type: Number, default: 0 },
+    description: { type: String, default: '' }
+  },
+  timestampOptions
+);
+topicSchema.index({ grade: 1, order: 1 });
+
+const examStatementSchema = new Schema(
+  {
+    text: { type: String, default: '' },
+    is_true: { type: Boolean, default: false }
+  },
+  { _id: false }
+);
+
+const questionSchema = new Schema(
+  {
+    content: { type: String, required: true, trim: true },
+    grade: { type: Number, enum: [6, 7, 8, 9, 10, 11, 12], default: 12 },
+    topic: { type: Schema.Types.ObjectId, ref: 'Topic', required: true },
+    type: {
+      type: String,
+      enum: ['mcq', 'true_false', 'short_answer'],
+      default: 'mcq'
+    },
+    difficulty: {
+      type: String,
+      enum: ['NB', 'TH', 'VD', 'VDC'],
+      default: 'NB'
+    },
+    options: { type: [String], default: [] },
+    correct_index: { type: Number, default: 0 },
+    statements: { type: [examStatementSchema], default: [] },
+    correct_answer: { type: String, default: '' },
+    explanation: { type: String, default: '' },
+    image_url: { type: String, default: '' }
+  },
+  timestampOptions
+);
+questionSchema.index({ grade: 1, topic: 1, difficulty: 1, type: 1 });
+
+const examQuestionSchema = new Schema(
+  {
+    order: { type: Number, default: 1 },
+    source_question_id: { type: Schema.Types.ObjectId, ref: 'Question', default: null },
+    type: {
+      type: String,
+      enum: ['mcq', 'true_false', 'short_answer'],
+      default: 'mcq'
+    },
+    difficulty: {
+      type: String,
+      enum: ['NB', 'TH', 'VD', 'VDC'],
+      default: 'NB'
+    },
+    content: { type: String, required: true },
+    options: { type: [String], default: [] },
+    correct_index: { type: Number, default: 0 },
+    statements: { type: [examStatementSchema], default: [] },
+    correct_answer: { type: String, default: '' },
+    explanation: { type: String, default: '' },
+    points: { type: Number, default: 0.25, min: 0 },
+    needs_review: { type: Boolean, default: false }
+  },
+  { _id: false }
+);
+
+const examSchema = new Schema(
+  {
+    title: { type: String, required: true, trim: true },
+    description: { type: String, default: '' },
+    purpose: { type: String, default: 'Kiểm tra thường xuyên' },
+    grade: { type: Number, enum: [6, 7, 8, 9, 10, 11, 12], default: 12 },
+    mode: { type: String, enum: ['exam', 'practice'], default: 'exam' },
+    exam_type: { type: String, enum: ['imported', 'manual', 'matrix'], default: 'imported' },
+    total_points: { type: Number, default: 10, min: 1 },
+    matrix: {
+      NB: { type: Number, default: 0 },
+      TH: { type: Number, default: 0 },
+      VD: { type: Number, default: 0 },
+      VDC: { type: Number, default: 0 }
+    },
+    pin: { type: String, unique: true, sparse: true },
+    exam_password: { type: String, default: '' },
+    duration_minutes: { type: Number, default: 45, min: 0 },
+    share_token: { type: String, required: true, unique: true },
+    is_open: { type: Boolean, default: true },
+    open_at: { type: Date, default: null },
+    close_at: { type: Date, default: null },
+    access_type: { type: String, enum: ['all', 'class'], default: 'all' },
+    allowed_class: { type: String, default: '' },
+    shuffle_questions: { type: Boolean, default: false },
+    shuffle_options: { type: Boolean, default: false },
+    anti_cheat: { type: Boolean, default: true },
+    max_attempts: { type: Number, default: 1, min: 0 },
+    score_display: {
+      type: String,
+      enum: ['none', 'after_submit', 'after_close'],
+      default: 'after_submit'
+    },
+    answer_display: {
+      type: String,
+      enum: ['none', 'after_submit', 'after_close'],
+      default: 'after_submit'
+    },
+    show_result_mode: {
+      type: String,
+      enum: ['score_only', 'score_and_answers', 'hidden'],
+      default: 'score_and_answers'
+    },
+    hide_wrong_answers: { type: Boolean, default: false },
+    allow_retry_wrong: { type: Boolean, default: true },
+    hide_leaderboard: { type: Boolean, default: false },
+    pre_exam_notice: { type: String, default: '' },
+    source_filename: { type: String, default: '' },
+    questions: { type: [examQuestionSchema], default: [] }
+  },
+  timestampOptions
+);
+examSchema.index({ created_at: -1 });
+
+const submissionAnswerSchema = new Schema(
+  {
+    question_index: { type: Number, required: true },
+    type: { type: String, enum: ['mcq', 'true_false', 'short_answer'], required: true },
+    selected_index: { type: Number, default: null },
+    tf_answers: { type: [Schema.Types.Mixed], default: [] },
+    text_answer: { type: String, default: '' },
+    is_correct: { type: Boolean, default: false },
+    earned_points: { type: Number, default: 0 },
+    max_points: { type: Number, default: 0 }
+  },
+  { _id: false }
+);
+
+const examSubmissionSchema = new Schema(
+  {
+    exam_id: { type: Schema.Types.ObjectId, ref: 'Exam', required: true },
+    student_name: { type: String, required: true, trim: true },
+    class_name: { type: String, required: true, trim: true },
+    student_key: { type: String, required: true, index: true },
+    started_at: { type: Date, default: null },
+    submitted_at: { type: Date, default: Date.now },
+    duration_seconds: { type: Number, default: 0 },
+    tab_switches: { type: Number, default: 0 },
+    score: { type: Number, default: 0 },
+    max_score: { type: Number, default: 0 },
+    part_scores: {
+      part1: { type: Number, default: 0 },
+      part2: { type: Number, default: 0 },
+      part3: { type: Number, default: 0 }
+    },
+    correct_count: { type: Number, default: 0 },
+    total_questions: { type: Number, default: 0 },
+    answers: { type: [submissionAnswerSchema], default: [] }
+  },
+  timestampOptions
+);
+examSubmissionSchema.index({ exam_id: 1, submitted_at: -1 });
+examSubmissionSchema.index({ exam_id: 1, student_key: 1 });
+
 const User = mongoose.models.User || mongoose.model('User', userSchema);
 const AppSession = mongoose.models.AppSession || mongoose.model('AppSession', appSessionSchema);
 const Setting = mongoose.models.Setting || mongoose.model('Setting', settingSchema);
@@ -154,6 +320,11 @@ const Enrollment = mongoose.models.Enrollment || mongoose.model('Enrollment', en
 const Session = mongoose.models.Session || mongoose.model('Session', sessionSchema);
 const Attendance = mongoose.models.Attendance || mongoose.model('Attendance', attendanceSchema);
 const Invoice = mongoose.models.Invoice || mongoose.model('Invoice', invoiceSchema);
+const Topic = mongoose.models.Topic || mongoose.model('Topic', topicSchema);
+const Question = mongoose.models.Question || mongoose.model('Question', questionSchema);
+const Exam = mongoose.models.Exam || mongoose.model('Exam', examSchema);
+const ExamSubmission =
+  mongoose.models.ExamSubmission || mongoose.model('ExamSubmission', examSubmissionSchema);
 
 module.exports = {
   User,
@@ -164,5 +335,9 @@ module.exports = {
   Enrollment,
   Session,
   Attendance,
-  Invoice
+  Invoice,
+  Topic,
+  Question,
+  Exam,
+  ExamSubmission
 };

@@ -1,0 +1,114 @@
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/exams/<%= exam.id %>/results" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại bảng điểm đề "<%= exam.title %>"
+  </a>
+</div>
+
+<div class="card-clean p-4 mb-4">
+  <div class="row g-3 align-items-center">
+    <div class="col-md-7">
+      <h2 class="h5 fw-bold mb-1"><%= submission.student_name %> — <span class="text-primary"><%= submission.class_name %></span></h2>
+      <div class="small text-muted">
+        Thời gian làm: <strong><%= formatDurationMMSS(submission.duration_seconds) %></strong> ·
+        Rời tab: <strong><%= submission.tab_switches || 0 %> lần</strong> ·
+        Nộp lúc: <%= submission.submitted_at ? new Date(submission.submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '' %>
+      </div>
+    </div>
+    <div class="col-md-5 text-md-end">
+      <div class="fs-3 fw-bold <%= submission.score >= submission.max_score * 0.5 ? 'text-success' : 'text-danger' %>">
+        <%= submission.score %> / <%= submission.max_score %> điểm
+      </div>
+      <div class="small text-muted">Đúng trọn vẹn <%= submission.correct_count %> / <%= submission.total_questions %> câu</div>
+    </div>
+  </div>
+</div>
+
+<div id="submission-review-body" class="d-flex flex-column gap-3">
+  <% const labels = ['A', 'B', 'C', 'D', 'E', 'F']; %>
+  <% const tfLabels = ['a', 'b', 'c', 'd', 'e', 'f']; %>
+  <% exam.questions.forEach((q, idx) => {
+    const ans = (submission.answers || []).find(a => a.question_index === idx) || {};
+  %>
+    <div class="card-clean p-3 border-start border-4 <%= ans.is_correct ? 'border-success' : 'border-danger' %>">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+          <span class="badge <%= ans.is_correct ? 'bg-success' : 'bg-danger' %> me-1">
+            Câu <%= idx + 1 %> · <%= ans.is_correct ? 'Đúng' : 'Sai / Chưa đủ' %>
+          </span>
+          <span class="small text-muted">+<%= ans.earned_points || 0 %> / <%= ans.max_points || q.points %> đ</span>
+        </div>
+      </div>
+
+      <div class="fw-semibold mb-2" style="white-space: pre-line;"><%= q.content %></div>
+
+      <% if (q.type === 'mcq') { %>
+        <div class="row g-2 small">
+          <% (q.options || []).forEach((opt, oIdx) => {
+            const isPicked = ans.selected_index === oIdx;
+            const isCorrect = q.correct_index === oIdx;
+            let cls = 'bg-white border';
+            if (isCorrect) cls = 'bg-success-subtle border-success text-success-emphasis fw-semibold';
+            else if (isPicked && !isCorrect) cls = 'bg-danger-subtle border-danger text-danger-emphasis';
+          %>
+            <div class="col-md-6">
+              <div class="rounded-2 p-2 <%= cls %>">
+                <strong><%= labels[oIdx] %>.</strong> <%= opt %>
+                <% if (isCorrect) { %><span class="badge bg-success ms-1">Đáp án đúng</span><% } %>
+                <% if (isPicked && !isCorrect) { %><span class="badge bg-danger ms-1">HS chọn</span><% } %>
+                <% if (isPicked && isCorrect) { %><span class="badge bg-primary ms-1">HS chọn</span><% } %>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+      <% } else if (q.type === 'true_false') { %>
+        <div class="d-flex flex-column gap-1 small">
+          <% (q.statements || []).filter(s => s.text && s.text.trim()).forEach((st, sIdx) => {
+            const picked = Array.isArray(ans.tf_answers) ? ans.tf_answers[sIdx] : null;
+            const ok = picked !== null && picked !== undefined && picked === Boolean(st.is_true);
+          %>
+            <div class="p-2 rounded-2 border <%= ok ? 'bg-success-subtle border-success' : 'bg-danger-subtle border-danger' %>">
+              <strong><%= tfLabels[sIdx] %>)</strong> <%= st.text %>
+              <div class="mt-1">
+                <span class="badge bg-dark me-1">HS chọn: <%= picked === true ? 'Đúng' : picked === false ? 'Sai' : 'Bỏ trống' %></span>
+                <span class="badge bg-success">Đáp án: <%= st.is_true ? 'Đúng' : 'Sai' %></span>
+              </div>
+            </div>
+          <% }) %>
+        </div>
+      <% } else { %>
+        <div class="small">
+          <div>Học sinh trả lời: <strong class="<%= ans.is_correct ? 'text-success' : 'text-danger' %>"><%= ans.text_answer || '(Bỏ trống)' %></strong></div>
+          <div>Đáp án đúng: <strong class="text-success"><%= q.correct_answer %></strong></div>
+        </div>
+      <% } %>
+
+      <% if (q.explanation) { %>
+        <div class="mt-2 pt-2 border-top small text-muted">
+          <i class="bi bi-lightbulb text-warning me-1"></i><strong>Giải thích:</strong> <%= q.explanation %>
+        </div>
+      <% } %>
+    </div>
+  <% }) %>
+</div>
+
+<script>
+  window.addEventListener('load', () => {
+    const box = document.getElementById('submission-review-body');
+    if (box && typeof window.renderMathInElement === 'function') {
+      window.renderMathInElement(box, {
+        delimiters: [
+          { left: '$$', right: '$$', display: true },
+          { left: '$', right: '$', display: false },
+          { left: '\\(', right: '\\)', display: false },
+          { left: '\\[', right: '\\]', display: true }
+        ],
+        throwOnError: false
+      });
+    }
+  });
+</script>

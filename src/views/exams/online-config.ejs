@@ -1,0 +1,181 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/exams/<%= exam.id %>/results" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại trang quản lý đề "<%= exam.title %>"
+  </a>
+  <div class="d-flex gap-2">
+    <a href="/exams/<%= exam.id %>/edit" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-pencil me-1"></i> Sửa câu hỏi
+    </a>
+  </div>
+</div>
+
+<form action="/exams/<%= exam.id %>/config" method="POST">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+  <!-- Card 1: Loại cấu hình (Kiểm tra vs Luyện tập) -->
+  <div class="card-clean p-4 mb-3">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-toggles text-primary me-2"></i>1. Chế độ giao bài</h2>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <label class="border rounded-3 p-3 d-flex align-items-start gap-2 w-100 bg-light" style="cursor: pointer;">
+          <input type="radio" class="form-check-input mt-1 cfg-mode-radio" name="mode" value="exam" <%= exam.mode === 'exam' ? 'checked' : '' %>>
+          <div>
+            <div class="fw-bold text-primary">Kiểm tra nghiêm túc (Đề thi)</div>
+            <div class="small text-muted">Giới hạn lượt làm (mặc định 1 lần), mật khẩu phòng thi, giám sát chuyển tab.</div>
+          </div>
+        </label>
+      </div>
+      <div class="col-md-6">
+        <label class="border rounded-3 p-3 d-flex align-items-start gap-2 w-100 bg-light" style="cursor: pointer;">
+          <input type="radio" class="form-check-input mt-1 cfg-mode-radio" name="mode" value="practice" <%= exam.mode === 'practice' ? 'checked' : '' %>>
+          <div>
+            <div class="fw-bold text-success">Giao Luyện tập tương tác</div>
+            <div class="small text-muted">Cho phép làm lại nhiều lần, xem ngay đáp án và lời giải để tự ôn tập.</div>
+          </div>
+        </label>
+      </div>
+    </div>
+    <div id="practice-extra-box" class="mt-3 <%= exam.mode === 'practice' ? '' : 'd-none' %>">
+      <label class="form-check form-switch small">
+        <input class="form-check-input" type="checkbox" name="allow_retry_wrong" value="1" <%= exam.allow_retry_wrong !== false ? 'checked' : '' %>>
+        Cho phép học sinh ôn tập lại nhiều lần không giới hạn
+      </label>
+    </div>
+  </div>
+
+  <!-- Card 2: Cấu hình chung & Thời gian -->
+  <div class="card-clean p-4 mb-3">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>2. Thông tin & Thời gian mở đề</h2>
+    <div class="row g-3 mb-3">
+      <div class="col-md-5">
+        <label class="form-label small fw-semibold">Tên đề</label>
+        <input type="text" name="title" class="form-control form-control-sm" value="<%= exam.title %>" required>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">Khối lớp</label>
+        <select name="grade" class="form-select form-select-sm">
+          <% [6,7,8,9,10,11,12].forEach(g => { %>
+            <option value="<%= g %>" <%= Number(exam.grade || 12) === g ? 'selected' : '' %>>Khối <%= g %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold">Mục đích</label>
+        <input type="text" name="purpose" class="form-control form-control-sm" value="<%= exam.purpose || 'Kiểm tra thường xuyên' %>">
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">Thời gian (phút)</label>
+        <input type="number" name="duration_minutes" class="form-control form-control-sm" min="0" value="<%= exam.duration_minutes %>">
+      </div>
+    </div>
+
+    <% const fmtDt = (d) => d ? new Date(new Date(d).getTime() + 7*3600*1000).toISOString().slice(0,16) : ''; %>
+    <div class="row g-3 mb-3">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Thời gian bắt đầu mở (tuỳ chọn)</label>
+        <input type="datetime-local" name="open_at" class="form-control form-control-sm" value="<%= fmtDt(exam.open_at) %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Thời gian tự đóng đề (tuỳ chọn)</label>
+        <input type="datetime-local" name="close_at" class="form-control form-control-sm" value="<%= fmtDt(exam.close_at) %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Đối tượng làm bài</label>
+        <select name="access_type" id="cfg-access-type" class="form-select form-select-sm">
+          <option value="all" <%= exam.access_type !== 'class' ? 'selected' : '' %>>Tất cả học sinh có Link</option>
+          <option value="class" <%= exam.access_type === 'class' ? 'selected' : '' %>>Giới hạn đúng tên lớp</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="cfg-allowed-class-box" class="mb-2 <%= exam.access_type === 'class' ? '' : 'd-none' %>" style="max-width: 380px;">
+      <label class="form-label small fw-semibold">Tên lớp được phép vào thi</label>
+      <input type="text" name="allowed_class" class="form-control form-control-sm" list="active-classes-datalist" value="<%= exam.allowed_class || '' %>" placeholder="VD: 12A1 hoặc chọn từ lớp đang dạy">
+      <datalist id="active-classes-datalist">
+        <% activeClasses.forEach(c => { %>
+          <option value="<%= c.name %>">
+        <% }) %>
+      </datalist>
+    </div>
+  </div>
+
+  <!-- Card 3: Bảo mật phòng thi -->
+  <div id="exam-security-card" class="card-clean p-4 mb-3">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-shield-lock-fill text-danger me-2"></i>3. Bảo mật & Giới hạn lượt làm</h2>
+    <div class="row g-3 align-items-center">
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Số lượt làm tối đa (0 = không giới hạn)</label>
+        <input type="number" name="max_attempts" class="form-control form-control-sm" min="0" value="<%= exam.max_attempts ?? (exam.mode === 'exam' ? 1 : 0) %>">
+      </div>
+      <div class="col-md-4">
+        <label class="form-label small fw-semibold">Mật khẩu phòng thi (để trống nếu không cần)</label>
+        <input type="text" name="exam_password" class="form-control form-control-sm" value="<%= exam.exam_password || '' %>" placeholder="VD: hoa12">
+      </div>
+      <div class="col-md-4 pt-md-3">
+        <label class="form-check form-switch small">
+          <input class="form-check-input" type="checkbox" name="anti_cheat" value="1" <%= exam.anti_cheat !== false ? 'checked' : '' %>>
+          Giám sát chuyển tab trình duyệt
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card 4: Đảo đề & Hiển thị kết quả -->
+  <div class="card-clean p-4 mb-4">
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-eye-fill text-success me-2"></i>4. Đảo đề & Hiển thị kết quả</h2>
+    <div class="row g-3 mb-3">
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold">Cho học sinh xem điểm</label>
+        <select name="score_display" class="form-select form-select-sm">
+          <option value="after_submit" <%= (exam.score_display || 'after_submit') === 'after_submit' ? 'selected' : '' %>>Ngay sau khi nộp bài</option>
+          <option value="after_close" <%= exam.score_display === 'after_close' ? 'selected' : '' %>>Sau khi đóng đề / hết giờ</option>
+          <option value="none" <%= exam.score_display === 'none' ? 'selected' : '' %>>Không hiện điểm (chỉ GV xem)</option>
+        </select>
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold">Cho học sinh xem đáp án & lời giải</label>
+        <select name="answer_display" class="form-select form-select-sm">
+          <option value="after_submit" <%= (exam.answer_display || 'after_submit') === 'after_submit' ? 'selected' : '' %>>Ngay sau khi nộp bài</option>
+          <option value="after_close" <%= exam.answer_display === 'after_close' ? 'selected' : '' %>>Sau khi đóng đề / hết giờ</option>
+          <option value="none" <%= exam.answer_display === 'none' ? 'selected' : '' %>>Không hiện đáp án</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-4 mb-3 small">
+      <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="shuffle_questions" value="1" <%= exam.shuffle_questions ? 'checked' : '' %>> Đảo thứ tự câu hỏi</label>
+      <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="shuffle_options" value="1" <%= exam.shuffle_options ? 'checked' : '' %>> Đảo đáp án A–D</label>
+      <label class="form-check form-switch"><input class="form-check-input" type="checkbox" name="hide_wrong_answers" value="1" <%= exam.hide_wrong_answers ? 'checked' : '' %>> Ẩn đáp án đúng của những câu HS làm sai</label>
+    </div>
+
+    <div>
+      <label class="form-label small fw-semibold">Lời dặn học sinh trước khi vào thi (tuỳ chọn)</label>
+      <textarea name="pre_exam_notice" class="form-control form-control-sm" rows="2" placeholder="VD: Không chuyển tab trong lúc làm bài, kiểm tra kỹ các câu tính toán Hoá học trước khi nộp."><%= exam.pre_exam_notice || '' %></textarea>
+    </div>
+  </div>
+
+  <div class="d-flex justify-content-end gap-2">
+    <button type="submit" name="save_action" value="draft" class="btn btn-outline-secondary px-4">
+      <i class="bi bi-lock me-1"></i> Lưu nháp (Đóng link)
+    </button>
+    <button type="submit" name="save_action" value="publish" class="btn btn-chem px-4">
+      <i class="bi bi-rocket-takeoff me-1"></i> Xuất bản & Mở phòng thi
+    </button>
+  </div>
+</form>
+
+<script>
+  (function () {
+    document.querySelectorAll('.cfg-mode-radio').forEach((r) => {
+      r.addEventListener('change', () => {
+        document.getElementById('practice-extra-box').classList.toggle('d-none', r.value !== 'practice');
+      });
+    });
+    const accessSel = document.getElementById('cfg-access-type');
+    if (accessSel) {
+      accessSel.addEventListener('change', () => {
+        document.getElementById('cfg-allowed-class-box').classList.toggle('d-none', accessSel.value !== 'class');
+      });
+    }
+  })();
+</script>

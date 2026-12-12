@@ -3,6 +3,7 @@ const express = require('express');
 const session = require('express-session');
 const expressLayouts = require('express-ejs-layouts');
 const helmet = require('helmet');
+const rateLimit = require('express-rate-limit');
 
 const { mongoose } = require('./config/db');
 const MongoSessionStore = require('./config/sessionStore');
@@ -13,6 +14,7 @@ const authRoutes = require('./routes/authRoutes');
 const indexRoutes = require('./routes/indexRoutes');
 const tuitionController = require('./controllers/tuitionController');
 const scheduleController = require('./controllers/scheduleController');
+const examController = require('./controllers/examController');
 
 const app = express();
 
@@ -40,8 +42,8 @@ app.use(expressLayouts);
 app.set('layout', 'layouts/main');
 
 app.use(express.static(path.join(process.cwd(), 'public')));
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
+app.use(express.urlencoded({ extended: true, limit: '5mb' }));
+app.use(express.json({ limit: '5mb' }));
 
 app.use(
   session({
@@ -76,6 +78,18 @@ app.get('/p/:token', asyncHandler(tuitionController.getPublicReceipt));
 
 // Route đăng ký lịch dạy tự động (.ics) cho Google Calendar (bảo mật bằng token bí mật)
 app.get('/calendar/:token.ics', asyncHandler(scheduleController.getPublicIcsFeed));
+
+// Route làm bài thi / ôn tập công khai cho học sinh (không cần đăng nhập)
+const publicExamLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false
+});
+app.get('/t/:token', asyncHandler(examController.getPublicExamPage));
+app.post('/t/:token/check', publicExamLimiter, asyncHandler(examController.postCheckAttempt));
+app.post('/t/:token/submit', publicExamLimiter, asyncHandler(examController.postSubmitPublicExam));
+app.get('/t/:token/result/:submissionId', asyncHandler(examController.getPublicResultPage));
 
 app.use('/', authRoutes);
 app.use('/', indexRoutes);

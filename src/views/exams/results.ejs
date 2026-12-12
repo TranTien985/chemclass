@@ -1,0 +1,230 @@
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/exams" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Danh sách Đề thi
+  </a>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="/exams/<%= exam.id %>/config" class="btn btn-sm btn-outline-info">
+      <i class="bi bi-sliders me-1"></i> Cấu hình Online
+    </a>
+    <a href="/exams/<%= exam.id %>/export" class="btn btn-sm btn-outline-success">
+      <i class="bi bi-file-earmark-excel me-1"></i> Xuất Excel
+    </a>
+    <a href="/exams/<%= exam.id %>/edit" class="btn btn-sm btn-outline-primary">
+      <i class="bi bi-pencil-square me-1"></i> Sửa đề
+    </a>
+    <form action="/exams/<%= exam.id %>/toggle-open" method="POST" class="m-0">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+      <input type="hidden" name="redirect_to" value="/exams/<%= exam.id %>/results">
+      <button type="submit" class="btn btn-sm <%= exam.is_open ? 'btn-outline-secondary' : 'btn-success' %>">
+        <i class="bi <%= exam.is_open ? 'bi-lock' : 'bi-unlock' %> me-1"></i>
+        <%= exam.is_open ? 'Đóng link' : 'Mở lại link' %>
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- Thông tin đề + Link gửi học sinh -->
+<div class="card-clean p-4 mb-4">
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-6">
+      <div class="d-flex flex-wrap gap-2 mb-1">
+        <span class="badge <%= exam.mode === 'exam' ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-success-subtle text-success border border-success-subtle' %>">
+          <%= exam.mode === 'exam' ? 'Đề thi (làm 1 lần)' : 'Đề ôn tập (làm nhiều lần)' %>
+        </span>
+        <span class="badge <%= exam.is_open ? 'bg-success' : 'bg-secondary' %>">
+          <%= exam.is_open ? 'Đang mở' : 'Đã đóng' %>
+        </span>
+      </div>
+      <h2 class="h4 fw-bold mb-1"><%= exam.title %></h2>
+      <div class="small text-muted">
+        <%= exam.questions.length %> câu hỏi · Thang <%= summary.maxScore %> điểm · Thời gian: <%= exam.duration_minutes > 0 ? exam.duration_minutes + ' phút' : 'Không giới hạn' %>
+        <% if (exam.allowed_class) { %> · Chỉ lớp: <strong><%= exam.allowed_class %></strong><% } %>
+        <% if (exam.exam_password) { %> · <i class="bi bi-key-fill text-warning"></i> Có mật khẩu<% } %>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <label class="form-label small fw-semibold mb-1 text-primary">
+        <i class="bi bi-link-45deg me-1"></i>Link gửi học sinh làm bài (chỉ cần nhập Họ tên + Lớp):
+      </label>
+      <div class="input-group">
+        <input type="text" id="exam-public-url" class="form-control bg-light" value="<%= publicUrl %>" readonly>
+        <button type="button" id="copy-public-url-btn" class="btn btn-chem">
+          <i class="bi bi-clipboard me-1"></i> Copy link
+        </button>
+        <a href="<%= publicUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-secondary" title="Mở xem thử">
+          <i class="bi bi-box-arrow-up-right"></i>
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Thống kê tổng quan -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="card-clean p-3">
+      <div class="small text-muted">Tổng lượt nộp</div>
+      <div class="fs-4 fw-bold text-dark"><%= summary.count %></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card-clean p-3">
+      <div class="small text-muted">Điểm trung bình</div>
+      <div class="fs-4 fw-bold text-primary"><%= summary.avgScore %> / <%= summary.maxScore %></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card-clean p-3">
+      <div class="small text-muted">Điểm cao nhất</div>
+      <div class="fs-4 fw-bold text-success"><%= summary.highestScore %></div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="card-clean p-3">
+      <div class="small text-muted">Tỉ lệ đạt (&ge;50%)</div>
+      <div class="fs-4 fw-bold text-info"><%= summary.passRate %>%</div>
+    </div>
+  </div>
+</div>
+
+<!-- Bảng kết quả từng học sinh -->
+<div class="card-clean overflow-hidden mb-4">
+  <div class="p-3 border-bottom d-flex align-items-center justify-content-between">
+    <h3 class="h6 fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Danh sách bài nộp của học sinh (<%= submissions.length %>)</h3>
+  </div>
+  <% if (submissions.length === 0) { %>
+    <div class="text-center py-5 text-muted small">
+      Chưa có học sinh nào nộp bài. Hãy copy link phía trên gửi vào nhóm lớp nhé!
+    </div>
+  <% } else { %>
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>#</th>
+            <th>Học sinh</th>
+            <th>Lớp</th>
+            <th>Điểm số</th>
+            <th>Số câu đúng</th>
+            <th>Thời gian làm</th>
+            <th>Rời tab</th>
+            <th>Giờ nộp</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% submissions.forEach((sub, idx) => { %>
+            <tr>
+              <td class="text-muted small"><%= idx + 1 %></td>
+              <td class="fw-semibold"><%= sub.student_name %></td>
+              <td><span class="badge bg-light text-dark border"><%= sub.class_name %></span></td>
+              <td>
+                <span class="fw-bold <%= sub.score >= (sub.max_score * 0.5) ? 'text-success' : 'text-danger' %>">
+                  <%= sub.score %> / <%= sub.max_score %>
+                </span>
+              </td>
+              <td><%= sub.correct_count %>/<%= sub.total_questions %></td>
+              <td class="small text-muted"><%= formatDurationMMSS(sub.duration_seconds) %></td>
+              <td>
+                <% if (sub.tab_switches > 0) { %>
+                  <span class="badge bg-warning-subtle text-warning-emphasis border"><%= sub.tab_switches %> lần</span>
+                <% } else { %>
+                  <span class="small text-muted">0</span>
+                <% } %>
+              </td>
+              <td class="small text-muted">
+                <%= sub.submitted_at ? new Date(sub.submitted_at).toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' }) : '' %>
+              </td>
+              <td class="text-end">
+                <div class="d-inline-flex gap-1">
+                  <a href="/exams/<%= exam.id %>/submissions/<%= sub.id %>" class="btn btn-sm btn-outline-primary">
+                    Chi tiết
+                  </a>
+                  <form
+                    action="/exams/<%= exam.id %>/submissions/<%= sub.id %>/delete"
+                    method="POST"
+                    class="m-0 d-inline"
+                    onsubmit="return confirm('Xoá bài làm của <%= sub.student_name %>? (Học sinh sẽ có thể làm lại nếu cần)')"
+                  >
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá lượt nộp">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</div>
+
+<!-- Thống kê tỉ lệ làm đúng theo từng câu hỏi -->
+<% if (submissions.length > 0 && questionStats.length > 0) { %>
+  <div class="card-clean p-4" id="question-stats-container">
+    <h3 class="h6 fw-bold mb-3"><i class="bi bi-graph-up text-success me-2"></i>Thống kê tỉ lệ đúng theo từng câu hỏi</h3>
+    <div class="d-flex flex-column gap-2">
+      <% questionStats.forEach(qs => { %>
+        <div class="border rounded-3 p-2 bg-white">
+          <div class="d-flex justify-content-between align-items-center gap-2 mb-1 small">
+            <div class="text-truncate">
+              <strong class="me-1">Câu <%= qs.order %>:</strong>
+              <span><%= qs.content.slice(0, 120) %><%= qs.content.length > 120 ? '...' : '' %></span>
+            </div>
+            <span class="badge <%= qs.accuracy_pct >= 70 ? 'bg-success' : qs.accuracy_pct >= 40 ? 'bg-warning text-dark' : 'bg-danger' %>">
+              <%= qs.correct_count %>/<%= qs.total_attempts %> đúng (<%= qs.accuracy_pct %>%)
+            </span>
+          </div>
+          <div class="progress" style="height: 6px;">
+            <div
+              class="progress-bar <%= qs.accuracy_pct >= 70 ? 'bg-success' : qs.accuracy_pct >= 40 ? 'bg-warning' : 'bg-danger' %>"
+              style="width: <%= qs.accuracy_pct %>%"
+            ></div>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  (function () {
+    const copyBtn = document.getElementById('copy-public-url-btn');
+    const urlInp = document.getElementById('exam-public-url');
+    if (copyBtn && urlInp) {
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(urlInp.value);
+          copyBtn.innerHTML = '<i class="bi bi-check2 me-1"></i> Đã copy';
+          setTimeout(() => {
+            copyBtn.innerHTML = '<i class="bi bi-clipboard me-1"></i> Copy link';
+          }, 1800);
+        } catch (_) {
+          urlInp.select();
+          document.execCommand('copy');
+        }
+      });
+    }
+    window.addEventListener('load', () => {
+      const box = document.getElementById('question-stats-container');
+      if (box && typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(box, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      }
+    });
+  })();
+</script>

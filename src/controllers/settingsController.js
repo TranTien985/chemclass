@@ -87,7 +87,7 @@ async function downloadBackup(req, res) {
   try {
     const [settings, students, classes, enrollments, sessions, attendances, invoices] =
       await Promise.all([
-        Setting.find({}).select('-_id -__v').lean(),
+        Setting.find({ key: { $ne: 'gemini_api_key' } }).select('-_id -__v').lean(),
         Student.find({}).select('-__v').lean(),
         Class.find({}).select('-__v').lean(),
         Enrollment.find({}).select('-__v').lean(),

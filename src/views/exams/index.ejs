@@ -1,0 +1,209 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h1 class="h4 fw-bold mb-1">Đề thi & Ôn tập online</h1>
+    <p class="text-muted small mb-0">
+      Tải đề Word/PDF hoặc soạn trực tiếp để tạo link gửi học sinh làm bài, tự động chấm điểm và lưu lịch sử kết quả.
+    </p>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <a href="/exams/new?mode=practice" class="btn btn-outline-success">
+      <i class="bi bi-journal-check me-1"></i> Tạo đề ôn tập
+    </a>
+    <a href="/exams/new?mode=exam" class="btn btn-chem">
+      <i class="bi bi-plus-lg me-1"></i> Tạo đề thi mới
+    </a>
+  </div>
+</div>
+
+<!-- Bộ lọc nhanh -->
+<div class="card-clean p-3 mb-3">
+  <form id="exam-filter-form" method="GET" action="/exams" class="row g-2 align-items-center">
+    <div class="col-auto">
+      <div class="btn-group btn-group-sm" role="group">
+        <% const qSuffix = (filters.grade ? '&grade=' + encodeURIComponent(filters.grade) : '') + (filters.q ? '&q=' + encodeURIComponent(filters.q) : ''); %>
+        <a href="/exams?mode=all<%= qSuffix %>" class="btn <%= filters.mode === 'all' ? 'btn-primary' : 'btn-outline-secondary' %>">
+          Tất cả (<%= counts.all %>)
+        </a>
+        <a href="/exams?mode=exam<%= qSuffix %>" class="btn <%= filters.mode === 'exam' ? 'btn-primary' : 'btn-outline-secondary' %>">
+          Đề thi (<%= counts.exam %>)
+        </a>
+        <a href="/exams?mode=practice<%= qSuffix %>" class="btn <%= filters.mode === 'practice' ? 'btn-success' : 'btn-outline-secondary' %>">
+          Đề ôn tập (<%= counts.practice %>)
+        </a>
+      </div>
+    </div>
+    <div class="col-auto">
+      <select id="exam-grade-filter" name="grade" class="form-select form-select-sm">
+        <option value="">Tất cả khối</option>
+        <% [6,7,8,9,10,11,12].forEach(g => { %>
+          <option value="<%= g %>" <%= String(filters.grade) === String(g) ? 'selected' : '' %>>Khối <%= g %></option>
+        <% }) %>
+      </select>
+      <input type="hidden" name="mode" value="<%= filters.mode %>">
+    </div>
+    <div class="col-auto ms-md-auto">
+      <div class="input-group input-group-sm">
+        <input type="text" name="q" class="form-control" placeholder="Tìm theo tên đề..." value="<%= filters.q || '' %>">
+        <button type="submit" class="btn btn-outline-secondary"><i class="bi bi-search"></i></button>
+        <% if (filters.grade || filters.q || filters.mode !== 'all') { %>
+          <a href="/exams" class="btn btn-outline-danger" title="Xoá bộ lọc"><i class="bi bi-x-lg"></i></a>
+        <% } %>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- Danh sách đề thi / ôn tập -->
+<% if (exams.length === 0) { %>
+  <div class="card-clean p-5 text-center">
+    <i class="bi bi-file-earmark-text fs-1 text-primary opacity-50 d-block mb-3"></i>
+    <h2 class="h5 fw-bold mb-2">Chưa có đề thi hoặc đề ôn tập nào</h2>
+    <p class="text-muted small mb-4">
+      Tải lên file Word (.docx) hoặc PDF, hệ thống sẽ tự tách câu hỏi Trắc nghiệm, Đúng/Sai, Trả lời ngắn và xuất link cho học sinh làm ngay.
+    </p>
+    <div class="d-flex justify-content-center gap-2">
+      <a href="/exams/new?mode=exam" class="btn btn-chem">
+        <i class="bi bi-upload me-1"></i> Tạo đề thi đầu tiên
+      </a>
+      <a href="/exams/new?mode=practice" class="btn btn-outline-success">
+        <i class="bi bi-journal-check me-1"></i> Tạo đề ôn tập
+      </a>
+    </div>
+  </div>
+<% } else { %>
+  <div class="card-clean overflow-hidden">
+    <div class="table-responsive">
+      <table class="table table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th>Tên đề thi / ôn tập</th>
+            <th>Loại</th>
+            <th>Cấu trúc</th>
+            <th>Lượt làm</th>
+            <th>Điểm TB</th>
+            <th>Trạng thái</th>
+            <th class="text-end">Thao tác</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% exams.forEach(exam => { %>
+            <tr>
+              <td>
+                <a href="/exams/<%= exam.id %>/results" class="fw-bold text-decoration-none text-dark d-block">
+                  <%= exam.title %>
+                </a>
+                <div class="small text-muted">
+                  Khối <%= exam.grade || 12 %>
+                  · <%= exam.duration_minutes > 0 ? exam.duration_minutes + ' phút' : 'Tự do' %>
+                  <% if (exam.allowed_class) { %> · Lớp: <strong><%= exam.allowed_class %></strong><% } %>
+                  <% if (exam.exam_password) { %> · <i class="bi bi-key-fill text-warning" title="Có mật khẩu"></i><% } %>
+                </div>
+              </td>
+              <td>
+                <span class="badge <%= exam.mode === 'exam' ? 'bg-primary-subtle text-primary border border-primary-subtle' : 'bg-success-subtle text-success border border-success-subtle' %>">
+                  <%= exam.mode === 'exam' ? 'Đề thi' : 'Ôn tập' %>
+                </span>
+              </td>
+              <td class="small">
+                <strong><%= exam.question_count %></strong> câu · Thang <strong><%= exam.max_score %></strong>đ
+              </td>
+              <td>
+                <a href="/exams/<%= exam.id %>/results" class="text-decoration-none fw-semibold">
+                  <%= exam.submission_count %> lượt
+                </a>
+              </td>
+              <td class="small">
+                <% if (exam.avg_score !== null) { %>
+                  <strong class="text-primary"><%= exam.avg_score %></strong> / <%= exam.max_score %>
+                <% } else { %>
+                  <span class="text-muted">—</span>
+                <% } %>
+              </td>
+              <td>
+                <span class="badge <%= exam.is_open ? 'bg-success' : 'bg-secondary' %>">
+                  <%= exam.is_open ? 'Đang mở' : 'Đã đóng' %>
+                </span>
+              </td>
+              <td class="text-end">
+                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-outline-primary copy-exam-link-btn"
+                    data-url="<%= exam.public_url %>"
+                    title="Copy link gửi cho học sinh"
+                  >
+                    <i class="bi bi-link-45deg me-1"></i>Copy link
+                  </button>
+                  <a href="/exams/<%= exam.id %>/results" class="btn btn-sm btn-primary" title="Xem kết quả & lịch sử làm bài">
+                    <i class="bi bi-bar-chart-line me-1"></i>Kết quả
+                  </a>
+                  <a href="/exams/<%= exam.id %>/config" class="btn btn-sm btn-outline-info" title="Cấu hình phòng thi">
+                    <i class="bi bi-sliders"></i>
+                  </a>
+                  <a href="/exams/<%= exam.id %>/edit" class="btn btn-sm btn-outline-secondary" title="Sửa đề">
+                    <i class="bi bi-pencil"></i>
+                  </a>
+                  <form action="/exams/<%= exam.id %>/toggle-open" method="POST" class="m-0 d-inline">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <input type="hidden" name="redirect_to" value="/exams">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" title="<%= exam.is_open ? 'Đóng link' : 'Mở lại link' %>">
+                      <i class="bi <%= exam.is_open ? 'bi-lock' : 'bi-unlock' %>"></i>
+                    </button>
+                  </form>
+                  <form
+                    action="/exams/<%= exam.id %>/delete"
+                    method="POST"
+                    class="m-0 d-inline delete-exam-form"
+                    data-title="<%= exam.title %>"
+                  >
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá đề">
+                      <i class="bi bi-trash"></i>
+                    </button>
+                  </form>
+                </div>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  </div>
+<% } %>
+
+<script>
+  (function () {
+    const gradeFilter = document.getElementById('exam-grade-filter');
+    const filterForm = document.getElementById('exam-filter-form');
+    if (gradeFilter && filterForm) {
+      gradeFilter.addEventListener('change', () => filterForm.submit());
+    }
+
+    document.querySelectorAll('.delete-exam-form').forEach((form) => {
+      form.addEventListener('submit', (e) => {
+        const title = form.dataset.title || '';
+        if (!confirm(`Xoá đề "${title}" cùng toàn bộ bài làm của học sinh?`)) {
+          e.preventDefault();
+        }
+      });
+    });
+
+    document.querySelectorAll('.copy-exam-link-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const url = btn.dataset.url || '';
+        try {
+          await navigator.clipboard.writeText(url);
+          const orig = btn.innerHTML;
+          btn.innerHTML = '<i class="bi bi-check2 me-1"></i>Đã copy';
+          btn.classList.replace('btn-outline-primary', 'btn-success');
+          setTimeout(() => {
+            btn.innerHTML = orig;
+            btn.classList.replace('btn-success', 'btn-outline-primary');
+          }, 1800);
+        } catch (_) {
+          prompt('Copy link gửi học sinh:', url);
+        }
+      });
+    });
+  })();
+</script>

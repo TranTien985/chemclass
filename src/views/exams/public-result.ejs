@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= title %> — <%= settings.tutor_name || 'Lớp Hoá' %></title>
+  <link rel="icon" type="image/png" href="/images/favicon.png">
+  <link rel="apple-touch-icon" href="/images/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <style>
+    body {
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
+      background: linear-gradient(160deg, #eff6ff 0%, #f8fafc 55%, #ecfeff 100%);
+      min-height: 100vh;
+      color: #0f172a;
+    }
+    .result-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 16px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    }
+    .btn-chem {
+      background: linear-gradient(135deg, #0284c7, #2563eb);
+      color: #fff;
+      border: none;
+    }
+    .btn-chem:hover {
+      filter: brightness(1.06);
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+  <div class="container py-4 py-md-5" style="max-width: 880px;">
+    <!-- Thẻ điểm tổng kết -->
+    <div class="result-card p-4 p-md-5 mb-4 text-center">
+      <div class="small text-muted mb-1"><%= settings.tutor_name || 'Lớp Hoá Gia Sư' %></div>
+      <h1 class="h4 fw-bold mb-1"><%= exam.title %></h1>
+      <div class="text-muted small mb-4">
+        Học sinh: <strong><%= submission.student_name %></strong> · Lớp: <strong><%= submission.class_name %></strong>
+      </div>
+
+      <% const showScore = typeof canShowScore === 'undefined' ? true : canShowScore; %>
+      <% const showAnswers = typeof canShowAnswers === 'undefined' ? true : canShowAnswers; %>
+
+      <% if (showScore) { %>
+        <div class="d-inline-block rounded-4 px-5 py-3 mb-3 <%= submission.score >= submission.max_score * 0.5 ? 'bg-success-subtle border border-success-subtle' : 'bg-danger-subtle border border-danger-subtle' %>">
+          <div class="small text-muted">ĐIỂM SỐ CỦA EM</div>
+          <div class="display-4 fw-bold <%= submission.score >= submission.max_score * 0.5 ? 'text-success' : 'text-danger' %>">
+            <%= submission.score %> <span class="fs-4 fw-normal text-muted">/ <%= submission.max_score %></span>
+          </div>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-center gap-3 small text-muted mb-3">
+          <span><i class="bi bi-check2-circle text-success me-1"></i>Đúng trọn vẹn: <strong><%= submission.correct_count %>/<%= submission.total_questions %></strong> câu</span>
+          <span><i class="bi bi-clock text-primary me-1"></i>Thời gian làm: <strong><%= formatDurationMMSS(submission.duration_seconds) %></strong></span>
+        </div>
+
+        <% if (submission.part_scores && ((submission.part_scores.part1 || 0) + (submission.part_scores.part2 || 0) + (submission.part_scores.part3 || 0) > 0)) { %>
+          <div class="d-flex flex-wrap justify-content-center gap-2 small mb-4">
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Phần I (TN): <%= submission.part_scores.part1 || 0 %> đ</span>
+            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Phần II (Đ/S): <%= submission.part_scores.part2 || 0 %> đ</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">Phần III (TLN): <%= submission.part_scores.part3 || 0 %> đ</span>
+          </div>
+        <% } %>
+      <% } else { %>
+        <div class="alert alert-success d-inline-block px-4 py-3 mb-4">
+          <i class="bi bi-check-circle-fill fs-4 d-block mb-1"></i>
+          <strong>Đã nộp bài thành công!</strong><br>
+          <span class="small">Giáo viên sẽ công bố điểm số sau khi đóng phòng thi.</span>
+        </div>
+      <% } %>
+
+      <% if (exam.mode === 'practice') { %>
+        <a href="/t/<%= exam.share_token %>" class="btn btn-chem px-4">
+          <i class="bi bi-arrow-repeat me-1"></i> Làm lại đề ôn tập
+        </a>
+      <% } else { %>
+        <div class="small text-muted fst-italic">
+          <i class="bi bi-shield-check me-1"></i>Đề thi chỉ được làm 1 lần. Kết quả đã được gửi tự động cho giáo viên.
+        </div>
+      <% } %>
+    </div>
+
+    <!-- Chi tiết từng câu đúng / sai -->
+    <% if (!showAnswers) { %>
+      <div class="result-card p-4 text-center text-muted small">
+        <i class="bi bi-eye-slash fs-3 d-block mb-2"></i>
+        Giáo viên đang ẩn đáp án chi tiết của bài thi này.
+      </div>
+    <% } else { %>
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-list-check text-primary me-2"></i>Chi tiết các câu đúng / sai</h2>
+
+    <div id="public-result-body" class="d-flex flex-column gap-3">
+      <% const labels = ['A', 'B', 'C', 'D', 'E', 'F']; %>
+      <% const tfLabels = ['a', 'b', 'c', 'd', 'e', 'f']; %>
+      <% exam.questions.forEach((q, idx) => {
+        const ans = (submission.answers || []).find(a => a.question_index === idx) || {};
+        const hideKeyForThis = Boolean(exam.hide_wrong_answers && !ans.is_correct);
+      %>
+        <div class="result-card p-3 p-md-4 border-start border-4 <%= ans.is_correct ? 'border-success' : 'border-danger' %>">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <div>
+              <span class="badge <%= ans.is_correct ? 'bg-success' : 'bg-danger' %> me-1">
+                Câu <%= idx + 1 %> · <%= ans.is_correct ? 'Đúng' : 'Sai / Chưa đủ' %>
+              </span>
+              <span class="small text-muted">+<%= ans.earned_points || 0 %> / <%= ans.max_points || q.points %> đ</span>
+            </div>
+          </div>
+
+          <div class="fw-semibold mb-2" style="white-space: pre-line;"><%= q.content %></div>
+
+          <% if (q.type === 'mcq') { %>
+            <div class="row g-2 small">
+              <% (q.options || []).forEach((opt, oIdx) => {
+                const isPicked = ans.selected_index === oIdx;
+                const isCorrect = q.correct_index === oIdx;
+                let cls = 'bg-white border';
+                if (!hideKeyForThis && isCorrect) cls = 'bg-success-subtle border-success text-success-emphasis fw-semibold';
+                else if (isPicked && !isCorrect) cls = 'bg-danger-subtle border-danger text-danger-emphasis';
+              %>
+                <div class="col-md-6">
+                  <div class="rounded-2 p-2 <%= cls %>">
+                    <strong><%= labels[oIdx] %>.</strong> <%= opt %>
+                    <% if (!hideKeyForThis && isCorrect) { %><span class="badge bg-success ms-1">Đáp án đúng</span><% } %>
+                    <% if (isPicked && !isCorrect) { %><span class="badge bg-danger ms-1">Em chọn</span><% } %>
+                    <% if (isPicked && isCorrect) { %><span class="badge bg-primary ms-1">Em chọn</span><% } %>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          <% } else if (q.type === 'true_false') { %>
+            <div class="d-flex flex-column gap-1 small">
+              <% (q.statements || []).filter(s => s.text && s.text.trim()).forEach((st, sIdx) => {
+                const picked = Array.isArray(ans.tf_answers) ? ans.tf_answers[sIdx] : null;
+                const ok = picked !== null && picked !== undefined && picked === Boolean(st.is_true);
+              %>
+                <div class="p-2 rounded-2 border <%= ok ? 'bg-success-subtle border-success' : 'bg-danger-subtle border-danger' %>">
+                  <strong><%= tfLabels[sIdx] %>)</strong> <%= st.text %>
+                  <div class="mt-1">
+                    <span class="badge bg-dark me-1">Em chọn: <%= picked === true ? 'Đúng' : picked === false ? 'Sai' : 'Bỏ trống' %></span>
+                    <% if (!hideKeyForThis) { %>
+                      <span class="badge bg-success">Đáp án: <%= st.is_true ? 'Đúng' : 'Sai' %></span>
+                    <% } %>
+                  </div>
+                </div>
+              <% }) %>
+            </div>
+          <% } else { %>
+            <div class="small">
+              <div>Câu trả lời của em: <strong class="<%= ans.is_correct ? 'text-success' : 'text-danger' %>"><%= ans.text_answer || '(Bỏ trống)' %></strong></div>
+              <% if (!hideKeyForThis) { %>
+                <div>Đáp án đúng: <strong class="text-success"><%= q.correct_answer %></strong></div>
+              <% } %>
+            </div>
+          <% } %>
+
+          <% if (q.explanation && !hideKeyForThis) { %>
+            <div class="mt-2 pt-2 border-top small text-muted">
+              <i class="bi bi-lightbulb text-warning me-1"></i><strong>Giải thích:</strong> <%= q.explanation %>
+            </div>
+          <% } %>
+        </div>
+      <% }) %>
+    </div>
+    <% } %>
+  </div>
+
+  <script>
+    window.addEventListener('load', () => {
+      const box = document.getElementById('public-result-body');
+      if (box && typeof window.renderMathInElement === 'function') {
+        window.renderMathInElement(box, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      }
+    });
+  </script>
+</body>
+</html>

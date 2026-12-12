@@ -1,0 +1,646 @@
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+
+<style>
+  .upload-dropzone {
+    border: 2px dashed #93c5fd;
+    background: linear-gradient(180deg, #f8fbff 0%, #eff6ff 100%);
+    border-radius: 14px;
+    padding: 1.5rem 1.25rem;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .upload-dropzone:hover, .upload-dropzone.is-dragover {
+    border-color: #0284c7;
+    background: #e0f2fe;
+  }
+  .split-col-scroll {
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .raw-editor-area {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.86rem;
+    line-height: 1.55;
+    min-height: 62vh;
+    resize: vertical;
+  }
+</style>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <a href="/exams" class="text-decoration-none text-muted small">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại danh sách Đề thi & Ôn tập
+  </a>
+</div>
+
+<!-- Khu vực tải file Word / PDF / TXT nhanh -->
+<div class="card-clean p-3 p-md-4 mb-3">
+  <div class="row g-3 align-items-center">
+    <div class="col-lg-7">
+      <div id="exam-dropzone" class="upload-dropzone">
+        <input type="file" id="exam-file-input" class="d-none" accept=".docx,.pdf,.txt,.md">
+        <i class="bi bi-cloud-arrow-up fs-2 text-primary d-block mb-1"></i>
+        <div class="fw-bold small">Kéo thả hoặc bấm để tải file đề Word (.docx), PDF (.pdf) hoặc .txt</div>
+        <div class="text-muted" style="font-size: 0.78rem;">
+          Tự nhận diện đáp án <code>*A/*B/*C/*D</code>, in đậm/gạch chân Word, <code>Đúng/Sai</code>, Trả lời ngắn và chuyển công thức Hoá sang LaTeX.
+        </div>
+      </div>
+      <div id="parse-status-box" class="alert py-2 small mt-2 mb-0 d-none"></div>
+    </div>
+    <div class="col-lg-5">
+      <div class="small fw-semibold text-muted mb-2">
+        <i class="bi bi-lightning-charge-fill text-warning me-1"></i>Hoặc nạp nhanh đề mẫu Hoá học:
+      </div>
+      <div class="d-flex flex-column gap-2">
+        <% (templates || []).forEach(tpl => { %>
+          <button type="button" class="btn btn-sm btn-outline-primary text-start use-template-btn" data-tpl-id="<%= tpl.id %>">
+            <i class="bi bi-file-earmark-code me-1"></i><%= tpl.name %>
+          </button>
+        <% }) %>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Form chính lưu Đề thi / Đề ôn tập -->
+<form id="exam-main-form" method="POST" action="<%= isEdit ? '/exams/' + exam.id : '/exams' %>">
+  <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+  <input type="hidden" name="questions_json" id="questions-json-input">
+  <input type="hidden" name="source_filename" id="source-filename-input" value="<%= exam.source_filename || '' %>">
+
+  <!-- Thông tin cơ bản của đề -->
+  <div class="card-clean p-3 p-md-4 mb-3">
+    <div class="row g-3">
+      <div class="col-md-5">
+        <label class="form-label small fw-semibold">Tên đề thi / Đề ôn tập <span class="text-danger">*</span></label>
+        <input type="text" name="title" id="exam-title-input" class="form-control" value="<%= exam.title || '' %>" placeholder="VD: Đề kiểm tra 15p Hoá 12 — Chương Este" required>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label small fw-semibold">Loại bài</label>
+        <select name="mode" id="exam-mode-select" class="form-select">
+          <option value="exam" <%= exam.mode === 'exam' ? 'selected' : '' %>>Đề thi (làm 1 lần)</option>
+          <option value="practice" <%= exam.mode === 'practice' ? 'selected' : '' %>>Đề ôn tập (làm nhiều lần)</option>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">Khối lớp</label>
+        <select name="grade" class="form-select">
+          <% [6,7,8,9,10,11,12].forEach(g => { %>
+            <option value="<%= g %>" <%= Number(exam.grade || 12) === g ? 'selected' : '' %>>Khối <%= g %></option>
+          <% }) %>
+        </select>
+      </div>
+      <div class="col-md-2">
+        <label class="form-label small fw-semibold">Thời gian (phút)</label>
+        <input type="number" name="duration_minutes" class="form-control" min="0" value="<%= exam.duration_minutes ?? 45 %>" title="0 = không giới hạn">
+      </div>
+      <div class="col-md-6">
+        <label class="form-label small fw-semibold">Ghi chú / Dặn dò học sinh (tuỳ chọn)</label>
+        <input type="text" name="description" class="form-control form-control-sm" value="<%= exam.description || '' %>" placeholder="VD: Học sinh làm nghiêm túc, hệ thống tự nộp khi hết giờ.">
+      </div>
+      <div class="col-md-6 d-flex flex-wrap align-items-end gap-3 pb-1 small">
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="is_open" value="1" <%= exam.is_open !== false ? 'checked' : '' %>>
+          Mở link làm bài ngay
+        </label>
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="shuffle_questions" value="1" <%= exam.shuffle_questions ? 'checked' : '' %>>
+          Trộn câu hỏi
+        </label>
+        <label class="form-check form-switch mb-0">
+          <input class="form-check-input" type="checkbox" name="shuffle_options" value="1" <%= exam.shuffle_options ? 'checked' : '' %>>
+          Trộn đáp án A–D
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh công cụ soạn đề -->
+  <div class="card-clean p-2 px-3 mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2 small">
+      <span class="fw-bold text-primary"><span id="q-count-badge">0</span> câu hỏi</span>
+      <span class="text-muted">·</span>
+      <span class="fw-semibold">Tổng: <span id="q-points-badge">0</span> điểm</span>
+      <div class="input-group input-group-sm ms-2" style="width: 210px;">
+        <span class="input-group-text">Thang</span>
+        <input type="number" id="scale-points-input" name="total_points" class="form-control" value="<%= exam.total_points || 10 %>" min="1" step="0.5">
+        <button type="button" id="scale-points-btn" class="btn btn-outline-primary" title="Chia đều điểm cho tất cả câu hỏi">Chia đều</button>
+      </div>
+      <select id="jump-to-q-select" class="form-select form-select-sm" style="width: 135px;">
+        <option value="">Nhảy tới câu...</option>
+      </select>
+    </div>
+    <div class="d-flex flex-wrap gap-1">
+      <button type="button" class="btn btn-sm btn-outline-primary add-q-btn" data-type="mcq">+ Trắc nghiệm</button>
+      <button type="button" class="btn btn-sm btn-outline-info add-q-btn" data-type="true_false">+ Đúng / Sai</button>
+      <button type="button" class="btn btn-sm btn-outline-success add-q-btn" data-type="short_answer">+ Trả lời ngắn</button>
+    </div>
+  </div>
+
+  <!-- Split Editor 2 cột đồng bộ 2 chiều -->
+  <div class="row g-3 mb-4">
+    <!-- Cột trái: Danh sách thẻ câu hỏi trực quan (KaTeX) -->
+    <div class="col-lg-7">
+      <div class="card-clean p-3">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <div class="small fw-bold text-dark"><i class="bi bi-card-checklist text-primary me-1"></i>Xem trước & Chỉnh sửa câu hỏi (KaTeX)</div>
+          <span class="small text-muted">Sửa bên này tự cập nhật văn bản bên phải</span>
+        </div>
+        <div id="questions-cards-container" class="split-col-scroll d-flex flex-column gap-3 pe-1"></div>
+      </div>
+    </div>
+
+    <!-- Cột phải: Soạn nhanh văn bản chuẩn Azota -->
+    <div class="col-lg-5">
+      <div class="card-clean p-3 h-100 d-flex flex-column">
+        <div class="d-flex align-items-center justify-content-between mb-2">
+          <div class="small fw-bold text-dark"><i class="bi bi-code-square text-success me-1"></i>Soạn nhanh văn bản (Đồng bộ 2 chiều)</div>
+        </div>
+        <div class="d-flex flex-wrap gap-1 mb-2">
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip="*A. ">*Đáp án đúng</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip=" Đúng">Đúng</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip=" Sai">Sai</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip="$\text{H}_2\text{SO}_4$">H₂SO₄</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip="$\xrightarrow{t^\circ}$">→ t°</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip="$\rightleftharpoons$">⇌</button>
+          <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small insert-snippet-btn" data-snip="\nLời giải: ">Lời giải</button>
+        </div>
+        <textarea id="raw-text-editor" class="form-control raw-editor-area flex-grow-1" placeholder="Dán hoặc gõ đề trực tiếp tại đây...&#10;&#10;Câu 1. Công thức của axit sunfuric là:&#10;A. HCl&#10;*B. $\text{H}_2\text{SO}_4$&#10;C. $\text{HNO}_3$&#10;D. $\text{H}_3\text{PO}_4$"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh lưu cuối trang -->
+  <div class="card-clean p-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+    <div class="small text-muted">
+      <i class="bi bi-link-45deg text-primary me-1"></i>Sau khi lưu, hệ thống sẽ tạo ngay <strong>link làm bài</strong> để bạn copy gửi cho học sinh.
+    </div>
+    <div class="d-flex gap-2">
+      <a href="/exams" class="btn btn-outline-secondary">Huỷ</a>
+      <button type="submit" class="btn btn-chem px-4 fw-semibold">
+        <i class="bi bi-check2-circle me-1"></i> <%= isEdit ? 'Lưu thay đổi' : 'Lưu đề & Tạo link gửi học sinh' %>
+      </button>
+    </div>
+  </div>
+</form>
+
+<script>
+  (function () {
+    const csrfToken = '<%= csrfToken %>';
+    const templates = <%- JSON.stringify(templates || []) %>;
+    let questions = <%- JSON.stringify(exam.questions || []) %>;
+
+    const dropzone = document.getElementById('exam-dropzone');
+    const fileInput = document.getElementById('exam-file-input');
+    const statusBox = document.getElementById('parse-status-box');
+    const titleInput = document.getElementById('exam-title-input');
+    const sourceFilenameInput = document.getElementById('source-filename-input');
+    const cardsContainer = document.getElementById('questions-cards-container');
+    const rawEditor = document.getElementById('raw-text-editor');
+    const qCountBadge = document.getElementById('q-count-badge');
+    const qPointsBadge = document.getElementById('q-points-badge');
+    const jumpSelect = document.getElementById('jump-to-q-select');
+    const scaleInput = document.getElementById('scale-points-input');
+    const scaleBtn = document.getElementById('scale-points-btn');
+    const mainForm = document.getElementById('exam-main-form');
+    const jsonInput = document.getElementById('questions-json-input');
+
+    const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
+    const tfLabels = ['a', 'b', 'c', 'd', 'e', 'f'];
+    let isSyncingFromRaw = false;
+    let rawDebounce = null;
+
+    function esc(s) {
+      return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function round2(n) {
+      return Math.round((Number(n) || 0) * 100) / 100;
+    }
+
+    function serializeToRaw(qs) {
+      const parts = { mcq: [], true_false: [], short_answer: [] };
+      qs.forEach((q) => {
+        if (q.type === 'true_false') parts.true_false.push(q);
+        else if (q.type === 'short_answer') parts.short_answer.push(q);
+        else parts.mcq.push(q);
+      });
+      const lines = [];
+      let num = 1;
+      if (parts.mcq.length) {
+        lines.push('PHẦN I. Trắc nghiệm nhiều lựa chọn');
+        parts.mcq.forEach((q) => {
+          lines.push(`Câu ${num++}. ${q.content || ''}`);
+          (q.options || ['', '', '', '']).forEach((opt, i) => {
+            const p = Number(q.correct_index) === i ? `*${labels[i]}.` : `${labels[i]}.`;
+            lines.push(`${p} ${opt || ''}`);
+          });
+          if (q.explanation) lines.push(`Lời giải: ${q.explanation}`);
+          lines.push('');
+        });
+      }
+      if (parts.true_false.length) {
+        lines.push('PHẦN II. Trắc nghiệm Đúng / Sai');
+        parts.true_false.forEach((q) => {
+          lines.push(`Câu ${num++}. ${q.content || ''}`);
+          (q.statements || []).forEach((st, i) => {
+            lines.push(`${tfLabels[i]}) ${st.text || ''} ${st.is_true ? 'Đúng' : 'Sai'}`);
+          });
+          if (q.explanation) lines.push(`Lời giải: ${q.explanation}`);
+          lines.push('');
+        });
+      }
+      if (parts.short_answer.length) {
+        lines.push('PHẦN III. Trả lời ngắn');
+        parts.short_answer.forEach((q) => {
+          lines.push(`Câu ${num++}. ${q.content || ''}`);
+          if (q.correct_answer) lines.push(`Đáp án: ${q.correct_answer}`);
+          if (q.explanation) lines.push(`Lời giải: ${q.explanation}`);
+          lines.push('');
+        });
+      }
+      return lines.join('\n').trim();
+    }
+
+    function parseRawClient(text) {
+      const normalized = String(text || '').replace(/\r\n?/g, '\n');
+      const parts = normalized.split(/(?=(?:^|\n)\s*(?:Câu|Bài)\s+\d+\s*[.:)\-])/i);
+      const out = [];
+      for (const rawBlock of parts) {
+        let block = rawBlock.trim();
+        if (!/^(?:Câu|Bài)\s+\d+\s*[.:)\-]/i.test(block)) continue;
+        block = block.replace(/^(?:Câu|Bài)\s+\d+\s*[.:)\-]\s*/i, '');
+        block = block.replace(/^\[\s*(?:NB|TH|VD|VDC)\s*\]\s*/i, '');
+        let explanation = '';
+        const expM = block.match(/(?:^|\n)\s*(?:Lời giải|Giải thích|Hướng dẫn)\s*[:.]\s*([\s\S]*)$/i);
+        if (expM) {
+          explanation = expM[1].trim();
+          block = block.slice(0, expM.index).trim();
+        }
+        const mcqM = block.match(/([\s\S]*?)(?:^|\n)\s*(\*?)A[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)B[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)C[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)D[.)]\s*([\s\S]*)$/);
+        if (mcqM) {
+          const stars = [mcqM[2], mcqM[4], mcqM[6], mcqM[8]];
+          let ci = stars.findIndex((s) => s === '*');
+          const opts = [mcqM[3].trim(), mcqM[5].trim(), mcqM[7].trim(), mcqM[9].trim()];
+          out.push({ type: 'mcq', content: mcqM[1].trim(), options: opts, correct_index: ci >= 0 ? ci : 0, points: 0.25, explanation, needs_review: ci < 0 });
+          continue;
+        }
+        const tfM = block.match(/([\s\S]*?)(?:^|\n)\s*(\*?)a[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)b[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)c[.)]\s*([\s\S]*?)(?:^|\n)\s*(\*?)d[.)]\s*([\s\S]*)$/);
+        if (tfM) {
+          const tTrue = /(?:\(\s*Đ(?:úng)?\s*\)|\[\s*Đ(?:úng)?\s*\]|(?:[-–—:→=>]|\s)+\s*Đúng)\.?\s*$/i;
+          const tStrip = /(?:\s*\(\s*(?:Đ(?:úng)?|S(?:ai)?)\s*\)|\s*\[\s*(?:Đ(?:úng)?|S(?:ai)?)\s*\]|\s+[-–—:→=>]\s*(?:Đúng|Sai)|\s+(?:Đúng|Sai))\.?\s*$/i;
+          const stmts = [tfM[3], tfM[5], tfM[7], tfM[9]].map((s, i) => {
+            const tr = s.trim();
+            const isTrue = [tfM[2], tfM[4], tfM[6], tfM[8]][i] === '*' || tTrue.test(tr);
+            return { text: tr.replace(tStrip, '').trim(), is_true: isTrue };
+          });
+          out.push({ type: 'true_false', content: tfM[1].trim(), statements: stmts, points: 1, explanation, needs_review: false });
+          continue;
+        }
+        let correctAns = '';
+        const ansM = block.match(/(?:^|\n)\s*(?:Đáp án|ĐA|Trả lời|KQ)\s*[:=]\s*([^\n]+)/i);
+        if (ansM) {
+          correctAns = ansM[1].trim();
+          block = block.slice(0, ansM.index).trim();
+        }
+        if (block) {
+          out.push({ type: 'short_answer', content: block, correct_answer: correctAns, points: 0.5, explanation, needs_review: !correctAns });
+        }
+      }
+      return out;
+    }
+
+    function updateSummary() {
+      qCountBadge.textContent = String(questions.length);
+      const total = round2(questions.reduce((s, q) => s + (Number(q.points) || 0), 0));
+      qPointsBadge.textContent = String(total);
+      jumpSelect.innerHTML = '<option value="">Nhảy tới câu...</option>' +
+        questions.map((_, i) => `<option value="${i}">Câu ${i + 1}</option>`).join('');
+    }
+
+    function renderCards(syncRaw = true) {
+      updateSummary();
+      if (syncRaw && !isSyncingFromRaw) {
+        rawEditor.value = serializeToRaw(questions);
+      }
+
+      if (questions.length === 0) {
+        cardsContainer.innerHTML = '<div class="text-center py-5 text-muted small">Chưa có câu hỏi nào. Hãy tải file Word/PDF, chọn đề mẫu hoặc bấm <strong>+ Trắc nghiệm</strong> / gõ ở cột bên phải.</div>';
+        return;
+      }
+
+      cardsContainer.innerHTML = questions.map((q, idx) => {
+        const typeLabel = q.type === 'mcq' ? 'Trắc nghiệm' : q.type === 'true_false' ? 'Đúng / Sai' : 'Trả lời ngắn';
+        let bodyHtml = '';
+        if (q.type === 'mcq') {
+          const opts = Array.isArray(q.options) ? q.options : ['', '', '', ''];
+          bodyHtml = '<div class="row g-2 mt-1">' + opts.map((opt, oIdx) => `
+            <div class="col-md-6">
+              <div class="input-group input-group-sm">
+                <span class="input-group-text ${Number(q.correct_index) === oIdx ? 'bg-success text-white border-success' : ''}">
+                  <input type="radio" class="form-check-input mt-0 me-1 q-mcq-correct" name="mcq_cor_${idx}" data-idx="${idx}" value="${oIdx}" ${Number(q.correct_index) === oIdx ? 'checked' : ''} title="Chọn đáp án đúng">
+                  <strong>${labels[oIdx]}</strong>
+                </span>
+                <input type="text" class="form-control q-mcq-opt" data-idx="${idx}" data-oidx="${oIdx}" value="${esc(opt)}" placeholder="Phương án ${labels[oIdx]}">
+              </div>
+              ${String(opt || '').includes('$') ? `<div class="katex-preview small text-muted px-2 pt-1">${esc(opt)}</div>` : ''}
+            </div>`).join('') + '</div>';
+        } else if (q.type === 'true_false') {
+          const stmts = Array.isArray(q.statements) && q.statements.length ? q.statements : [
+            { text: '', is_true: true }, { text: '', is_true: false }, { text: '', is_true: true }, { text: '', is_true: false }
+          ];
+          bodyHtml = '<div class="d-flex flex-column gap-1 mt-1">' + stmts.map((st, sIdx) => `
+            <div class="input-group input-group-sm">
+              <span class="input-group-text fw-bold">${tfLabels[sIdx]})</span>
+              <input type="text" class="form-control q-tf-text" data-idx="${idx}" data-sidx="${sIdx}" value="${esc(st.text)}" placeholder="Mệnh đề ${tfLabels[sIdx]}">
+              <select class="form-select q-tf-bool" data-idx="${idx}" data-sidx="${sIdx}" style="max-width: 92px;">
+                <option value="true" ${st.is_true ? 'selected' : ''}>Đúng</option>
+                <option value="false" ${!st.is_true ? 'selected' : ''}>Sai</option>
+              </select>
+            </div>`).join('') + '</div>';
+        } else {
+          bodyHtml = `
+            <div class="input-group input-group-sm mt-1" style="max-width: 360px;">
+              <span class="input-group-text bg-success-subtle text-success fw-semibold">Đáp án đúng</span>
+              <input type="text" class="form-control q-short-ans" data-idx="${idx}" value="${esc(q.correct_answer || '')}" placeholder="VD: 46 hoặc 12,5|12.5">
+            </div>`;
+        }
+
+        return `
+          <div id="edit-q-card-${idx}" class="border rounded-3 p-3 bg-white">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-dark">Câu ${idx + 1}</span>
+                <span class="badge bg-primary-subtle text-primary">${typeLabel}</span>
+                ${q.needs_review ? '<span class="badge bg-warning text-dark">Cần chọn đáp án</span>' : ''}
+              </div>
+              <div class="d-flex align-items-center gap-1">
+                <input type="number" step="0.05" min="0" class="form-control form-control-sm q-points-inp text-center" data-idx="${idx}" value="${q.points ?? 0.25}" style="width: 72px;" title="Điểm câu này">
+                <span class="small text-muted me-1">đ</span>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 q-move-btn" data-idx="${idx}" data-dir="-1" title="Lên">↑</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-1 q-move-btn" data-idx="${idx}" data-dir="1" title="Xuống">↓</button>
+                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-1 q-del-btn" data-idx="${idx}" title="Xoá"><i class="bi bi-trash"></i></button>
+              </div>
+            </div>
+            <textarea class="form-control form-control-sm mb-2 q-content-inp" data-idx="${idx}" rows="2" placeholder="Nhập nội dung câu hỏi...">${esc(q.content || '')}</textarea>
+            <div class="katex-preview small bg-light border rounded-2 px-2 py-1 mb-2 text-dark">${esc(q.content || '')}</div>
+            ${bodyHtml}
+            <div class="mt-2">
+              <input type="text" class="form-control form-control-sm q-exp-inp" data-idx="${idx}" value="${esc(q.explanation || '')}" placeholder="Lời giải / giải thích (tuỳ chọn)...">
+            </div>
+          </div>`;
+      }).join('');
+
+      bindCardEvents();
+      renderKatexPreviews();
+    }
+
+    function renderKatexPreviews() {
+      if (typeof window.renderMathInElement !== 'function') return;
+      cardsContainer.querySelectorAll('.katex-preview').forEach((el) => {
+        window.renderMathInElement(el, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false
+        });
+      });
+    }
+
+    function syncRawOnly() {
+      updateSummary();
+      if (!isSyncingFromRaw) {
+        rawEditor.value = serializeToRaw(questions);
+      }
+    }
+
+    function bindCardEvents() {
+      cardsContainer.querySelectorAll('.q-content-inp').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const i = Number(e.target.dataset.idx);
+          questions[i].content = e.target.value;
+          const prev = e.target.nextElementSibling;
+          if (prev) {
+            prev.textContent = e.target.value;
+            if (typeof window.renderMathInElement === 'function') {
+              window.renderMathInElement(prev, {
+                delimiters: [{ left: '$$', right: '$$', display: true }, { left: '$', right: '$', display: false }],
+                throwOnError: false
+              });
+            }
+          }
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-points-inp').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          questions[Number(e.target.dataset.idx)].points = Number(e.target.value) || 0;
+          updateSummary();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-mcq-opt').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const i = Number(e.target.dataset.idx), o = Number(e.target.dataset.oidx);
+          questions[i].options[o] = e.target.value;
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-mcq-correct').forEach((el) => {
+        el.addEventListener('change', (e) => {
+          const i = Number(e.target.dataset.idx);
+          questions[i].correct_index = Number(e.target.value);
+          questions[i].needs_review = false;
+          renderCards(true);
+        });
+      });
+      cardsContainer.querySelectorAll('.q-tf-text').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          questions[Number(e.target.dataset.idx)].statements[Number(e.target.dataset.sidx)].text = e.target.value;
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-tf-bool').forEach((el) => {
+        el.addEventListener('change', (e) => {
+          const i = Number(e.target.dataset.idx);
+          questions[i].statements[Number(e.target.dataset.sidx)].is_true = e.target.value === 'true';
+          questions[i].needs_review = false;
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-short-ans').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          const i = Number(e.target.dataset.idx);
+          questions[i].correct_answer = e.target.value;
+          questions[i].needs_review = !e.target.value.trim();
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-exp-inp').forEach((el) => {
+        el.addEventListener('input', (e) => {
+          questions[Number(e.target.dataset.idx)].explanation = e.target.value;
+          syncRawOnly();
+        });
+      });
+      cardsContainer.querySelectorAll('.q-del-btn').forEach((el) => {
+        el.addEventListener('click', () => {
+          questions.splice(Number(el.dataset.idx), 1);
+          renderCards(true);
+        });
+      });
+      cardsContainer.querySelectorAll('.q-move-btn').forEach((el) => {
+        el.addEventListener('click', () => {
+          const i = Number(el.dataset.idx), d = Number(el.dataset.dir);
+          const t = i + d;
+          if (t < 0 || t >= questions.length) return;
+          [questions[i], questions[t]] = [questions[t], questions[i]];
+          renderCards(true);
+        });
+      });
+    }
+
+    // Raw text -> Cards (2-way sync)
+    rawEditor.addEventListener('input', () => {
+      clearTimeout(rawDebounce);
+      rawDebounce = setTimeout(() => {
+        const parsed = parseRawClient(rawEditor.value);
+        if (parsed.length > 0 || !rawEditor.value.trim()) {
+          isSyncingFromRaw = true;
+          questions = parsed;
+          renderCards(false);
+          isSyncingFromRaw = false;
+        }
+      }, 300);
+    });
+
+    // Snippet buttons
+    document.querySelectorAll('.insert-snippet-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const snip = btn.dataset.snip.replace(/\\n/g, '\n');
+        const s = rawEditor.selectionStart || 0;
+        const e = rawEditor.selectionEnd || 0;
+        rawEditor.value = rawEditor.value.slice(0, s) + snip + rawEditor.value.slice(e);
+        rawEditor.focus();
+        rawEditor.selectionStart = rawEditor.selectionEnd = s + snip.length;
+        rawEditor.dispatchEvent(new Event('input'));
+      });
+    });
+
+    // Add question buttons
+    document.querySelectorAll('.add-q-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const type = btn.dataset.type;
+        if (type === 'mcq') {
+          questions.push({ type: 'mcq', content: '', options: ['', '', '', ''], correct_index: 0, points: 0.25, explanation: '' });
+        } else if (type === 'true_false') {
+          questions.push({
+            type: 'true_false',
+            content: '',
+            statements: [
+              { text: '', is_true: true }, { text: '', is_true: false },
+              { text: '', is_true: true }, { text: '', is_true: false }
+            ],
+            points: 1,
+            explanation: ''
+          });
+        } else {
+          questions.push({ type: 'short_answer', content: '', correct_answer: '', points: 0.5, explanation: '' });
+        }
+        renderCards(true);
+        const lastCard = document.getElementById('edit-q-card-' + (questions.length - 1));
+        if (lastCard) lastCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+    });
+
+    // Scale points evenly
+    scaleBtn.addEventListener('click', () => {
+      if (!questions.length) return;
+      const target = Math.max(1, Number(scaleInput.value) || 10);
+      const perQ = round2(target / questions.length);
+      questions.forEach((q) => { q.points = perQ; });
+      renderCards(false);
+    });
+
+    // Jump to question
+    jumpSelect.addEventListener('change', () => {
+      if (jumpSelect.value === '') return;
+      const card = document.getElementById('edit-q-card-' + jumpSelect.value);
+      if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+
+    // 1-click sample templates
+    document.querySelectorAll('.use-template-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tpl = templates.find((t) => t.id === btn.dataset.tplId);
+        if (!tpl) return;
+        if (!titleInput.value.trim()) titleInput.value = tpl.name;
+        rawEditor.value = tpl.text || '';
+        questions = parseRawClient(tpl.text || '');
+        renderCards(true);
+      });
+    });
+
+    // File upload (drag & drop + click)
+    async function uploadExamFile(file) {
+      if (!file) return;
+      statusBox.className = 'alert alert-info py-2 small mt-2 mb-0';
+      statusBox.textContent = `Đang đọc và tách câu hỏi từ "${file.name}"...`;
+
+      const fd = new FormData();
+      fd.append('exam_file', file);
+      try {
+        const res = await fetch('/exams/parse-file', {
+          method: 'POST',
+          headers: { 'X-CSRF-Token': csrfToken, Accept: 'application/json' },
+          body: fd
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          statusBox.className = 'alert alert-danger py-2 small mt-2 mb-0';
+          statusBox.textContent = data.message || 'Không thể tách file.';
+          return;
+        }
+        questions = data.questions || [];
+        if (!titleInput.value.trim() && data.title) titleInput.value = data.title;
+        sourceFilenameInput.value = data.filename || file.name;
+        renderCards(true);
+
+        statusBox.className = 'alert alert-success py-2 small mt-2 mb-0';
+        statusBox.innerHTML = `<strong>Đã tách thành công ${questions.length} câu hỏi</strong> từ file. Bạn có thể kiểm tra lại đáp án và công thức bên dưới.`;
+      } catch (err) {
+        statusBox.className = 'alert alert-danger py-2 small mt-2 mb-0';
+        statusBox.textContent = 'Lỗi kết nối khi tải file: ' + err.message;
+      }
+    }
+
+    dropzone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      if (fileInput.files && fileInput.files[0]) uploadExamFile(fileInput.files[0]);
+    });
+    dropzone.addEventListener('dragover', (e) => { e.preventDefault(); dropzone.classList.add('is-dragover'); });
+    dropzone.addEventListener('dragleave', () => dropzone.classList.remove('is-dragover'));
+    dropzone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('is-dragover');
+      if (e.dataTransfer.files && e.dataTransfer.files[0]) uploadExamFile(e.dataTransfer.files[0]);
+    });
+
+    // Submit form
+    mainForm.addEventListener('submit', (e) => {
+      if (!questions.length) {
+        e.preventDefault();
+        alert('Vui lòng thêm ít nhất 1 câu hỏi trước khi lưu đề!');
+        return;
+      }
+      jsonInput.value = JSON.stringify(questions);
+    });
+
+    renderCards(true);
+    window.addEventListener('load', renderKatexPreviews);
+  })();
+</script>
