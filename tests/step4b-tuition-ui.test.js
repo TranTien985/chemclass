@@ -148,6 +148,16 @@ test('1. Tổng kết học phí tháng qua web, đánh dấu gửi Zalo, thu ti
   const inv = await Invoice.findOne({ student_id: stId, month_key: '2026-12' }).lean();
   assert.ok(inv);
 
+  // Cấu hình ngân hàng MB Bank và kiểm tra phiếu chưa đóng hiển thị đúng ảnh VietQR nội bộ (/p/:token/qr), không dính crossorigin="anonymous"
+  await db.setSetting('bank_name', 'MB Bank');
+  await db.setSetting('bank_account_no', '0868185542');
+  await db.setSetting('bank_account_name', 'NGUYEN THAO LINH');
+
+  const unpaidPublicRes = await request('GET', `/p/${inv.share_token}`, null, { useAuthCookies: false });
+  assert.equal(unpaidPublicRes.status, 200);
+  assert.match(unpaidPublicRes.body, new RegExp(`src="/p/${inv.share_token}/qr"`));
+  assert.doesNotMatch(unpaidPublicRes.body, /crossorigin="anonymous"/);
+
   // Đánh dấu đã gửi Zalo bằng JSON fetch
   const zaloRes = await request(
     'POST',

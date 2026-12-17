@@ -224,6 +224,27 @@ async function getPublicReceipt(req, res) {
   });
 }
 
+async function getPublicReceiptQr(req, res) {
+  const data = await tuitionService.getPublicReceiptByToken(req.params.token);
+  if (!data || !data.invoice || !data.invoice.qr_url) {
+    return res.status(404).end();
+  }
+
+  try {
+    const upstream = await fetch(data.invoice.qr_url);
+    if (!upstream.ok) {
+      return res.redirect(data.invoice.qr_url);
+    }
+    const contentType = upstream.headers.get('content-type') || 'image/svg+xml; charset=utf-8';
+    const arrayBuf = await upstream.arrayBuffer();
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(Buffer.from(arrayBuf));
+  } catch (_) {
+    return res.redirect(data.invoice.qr_url);
+  }
+}
+
 module.exports = {
   getTuitionIndex,
   postSummarize,
@@ -236,5 +257,6 @@ module.exports = {
   postMarkZaloSent,
   postRotateToken,
   getExportCsv,
-  getPublicReceipt
+  getPublicReceipt,
+  getPublicReceiptQr
 };

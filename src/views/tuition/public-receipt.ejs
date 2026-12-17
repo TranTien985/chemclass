@@ -436,7 +436,8 @@
 <body>
   <%
     const transferContent = invoice.transfer_content || `Hoc phi Hoa T${invoice.month_display} ${invoice.student_name}`;
-    const qrUrl = invoice.qr_url || '';
+    const qrUrl = invoice.qr_proxy_url || invoice.qr_url || '';
+    const directQrUrl = invoice.qr_url || '';
     const amountToPay = invoice.payment_status === 'paid' ? invoice.total_amount : invoice.remaining_amount;
   %>
 
@@ -597,8 +598,8 @@
                 <img
                   id="receipt-qr-img"
                   src="<%= qrUrl %>"
+                  data-fallback-src="<%= directQrUrl %>"
                   alt="Mã VietQR chuyển khoản học phí"
-                  crossorigin="anonymous"
                 >
                 <div class="text-muted mt-1" style="font-size: 0.74rem;">
                   Quét mã tự động điền sẵn <strong><%= formatVND(invoice.remaining_amount) %></strong> & nội dung
@@ -675,8 +676,36 @@
       const qrImg = document.getElementById('receipt-qr-img');
       if (qrImg) {
         qrImg.addEventListener('error', () => {
+          const fb = qrImg.dataset.fallbackSrc || '';
+          if (fb && qrImg.getAttribute('src') !== fb) {
+            qrImg.src = fb;
+            return;
+          }
           const box = qrImg.closest('.qr-box');
           if (box) box.style.display = 'none';
+        });
+      }
+
+      // Chuyển ảnh VietQR (kể cả định dạng SVG từ VietQR) sang file PNG thật 100% để mọi App Ngân hàng đọc được
+      function convertImgElementToPngBlob(imgEl) {
+        return new Promise((resolve, reject) => {
+          const w = (imgEl.naturalWidth || 540) * 2;
+          const h = (imgEl.naturalHeight || 640) * 2;
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          try {
+            ctx.drawImage(imgEl, 0, 0, w, h);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error('Không tạo được PNG'));
+            }, 'image/png');
+          } catch (err) {
+            reject(err);
+          }
         });
       }
 
@@ -688,9 +717,8 @@
           saveQrOnlyBtn.disabled = true;
           saveQrOnlyBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
           try {
-            const resp = await fetch(qrImg.src, { mode: 'cors' });
-            const blob = await resp.blob();
-            const objUrl = URL.createObjectURL(blob);
+            const pngBlob = await convertImgElementToPngBlob(qrImg);
+            const objUrl = URL.createObjectURL(pngBlob);
             const a = document.createElement('a');
             a.href = objUrl;
             a.download = <%- JSON.stringify(`VietQR_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
@@ -698,9 +726,9 @@
             a.click();
             a.remove();
             setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-            showToast('Đã lưu ảnh mã QR! Quý phụ huynh mở App Ngân hàng -> Quét QR -> Chọn ảnh vừa lưu nhé.');
+            showToast('Đã lưu ảnh mã QR (.PNG)! Quý phụ huynh mở App Ngân hàng -> Quét QR -> Chọn ảnh vừa lưu nhé.');
           } catch (_) {
-            window.open(qrImg.src, '_blank', 'noopener');
+            window.open(qrImg.dataset.fallbackSrc || qrImg.src, '_blank', 'noopener');
           } finally {
             saveQrOnlyBtn.disabled = false;
             saveQrOnlyBtn.innerHTML = orig;

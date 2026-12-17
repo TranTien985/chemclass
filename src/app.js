@@ -76,6 +76,7 @@ app.get('/health', (_req, res) => {
 
 // Route phiếu học phí chỉ xem công khai cho phụ huynh (không cần đăng nhập)
 app.get('/p/:token', asyncHandler(tuitionController.getPublicReceipt));
+app.get('/p/:token/qr', asyncHandler(tuitionController.getPublicReceiptQr));
 
 // Route đăng ký lịch dạy tự động (.ics) cho Google Calendar (bảo mật bằng token bí mật)
 app.get('/calendar/:token.ics', asyncHandler(scheduleController.getPublicIcsFeed));

@@ -478,6 +478,7 @@ async function getMonthTuitionOverview(monthKey, baseOrigin = '') {
     const receiptSettings = await resolveReceiptSettings(inv.bank_snapshot, liveSettings);
     const qrInfo = buildVietQrInfo({ invoice: inv, settings: receiptSettings });
     inv.qr_url = qrInfo.qrUrl;
+    inv.qr_proxy_url = qrInfo.qrUrl ? `/p/${inv.share_token}/qr` : '';
     inv.transfer_content = qrInfo.transferContent;
     inv.bank_display =
       receiptSettings?.bank_name && receiptSettings?.bank_account_no
@@ -746,6 +747,7 @@ async function getPublicReceiptByToken(shareToken) {
   invoice.month_display = formatMonthDisplay(invoice.month_key);
   const qrInfo = buildVietQrInfo({ invoice, settings });
   invoice.qr_url = qrInfo.qrUrl;
+  invoice.qr_proxy_url = qrInfo.qrUrl ? `/p/${invoice.share_token}/qr` : '';
   invoice.transfer_content = qrInfo.transferContent;
 
   return {
