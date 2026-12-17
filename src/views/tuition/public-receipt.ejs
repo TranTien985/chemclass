@@ -424,6 +424,32 @@
       .hero-amount-number { font-size: 1.38rem; }
     }
 
+    /* Hộp phóng to ảnh PNG để nhấn giữ lưu trên trình duyệt trong Zalo (iOS/Android WebView) */
+    .mobile-save-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(6px);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 1.25rem;
+    }
+    .mobile-save-overlay.is-open {
+      display: flex;
+    }
+    .mobile-save-overlay img {
+      max-width: 100%;
+      max-height: 70vh;
+      border-radius: 16px;
+      background: #ffffff;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      -webkit-touch-callout: default;
+      user-select: auto;
+    }
+
     @media print {
       body { background: #ffffff; padding: 0; }
       .mobile-bill-shell { max-width: 100%; }
@@ -662,19 +688,143 @@
     </div>
   </div>
 
+  <!-- Khung lưu ảnh dự phòng cho trình duyệt trong Zalo (iOS / Android WebView) -->
+  <div id="mobile-save-overlay" class="mobile-save-overlay no-print" role="dialog" aria-modal="true">
+    <div class="text-white text-center mb-3" style="max-width: 360px;">
+      <div class="fw-bold mb-1" id="mobile-save-title">Lưu ảnh vào Thư viện ảnh</div>
+      <div class="small" style="color: #bae6fd;">
+        Hãy <strong>nhấn giữ vào ảnh bên dưới 2 giây</strong> rồi chọn <strong>"Lưu vào Ảnh"</strong> hoặc <strong>"Tải hình ảnh xuống"</strong> nhé!
+      </div>
+    </div>
+    <img id="mobile-save-img" src="" alt="Nhấn giữ để lưu ảnh">
+    <button type="button" id="mobile-save-close-btn" class="btn btn-light rounded-pill px-4 fw-semibold mt-3">
+      <i class="bi bi-x-lg me-1"></i> Đóng lại
+    </button>
+  </div>
+
   <script>
     (function () {
+      const isMobile = /Android|iPhone|iPad|iPod|Zalo/i.test(navigator.userAgent || '');
       const toastEl = document.getElementById('capture-toast');
+      const saveOverlay = document.getElementById('mobile-save-overlay');
+      const saveOverlayImg = document.getElementById('mobile-save-img');
+      const saveOverlayTitle = document.getElementById('mobile-save-title');
+      const saveOverlayClose = document.getElementById('mobile-save-close-btn');
+
+      if (saveOverlayClose && saveOverlay) {
+        saveOverlayClose.addEventListener('click', () => saveOverlay.classList.remove('is-open'));
+        saveOverlay.addEventListener('click', (e) => {
+          if (e.target === saveOverlay) saveOverlay.classList.remove('is-open');
+        });
+      }
+
       function showToast(msg) {
         if (!toastEl) return;
         toastEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + msg;
         toastEl.classList.remove('d-none');
         clearTimeout(showToast._t);
-        showToast._t = setTimeout(() => toastEl.classList.add('d-none'), 4000);
+        showToast._t = setTimeout(() => toastEl.classList.add('d-none'), 4500);
+      }
+
+      function openMobileSaveOverlay(dataUrl, titleText) {
+        if (!saveOverlay || !saveOverlayImg) return;
+        saveOverlayImg.src = dataUrl;
+        if (saveOverlayTitle) saveOverlayTitle.textContent = titleText || 'Lưu ảnh vào Thư viện ảnh';
+        saveOverlay.classList.add('is-open');
+      }
+
+      function blobToDataUrl(blob) {
+        return new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+
+      /**
+       * Lưu ảnh PNG tương thích 100% cả máy tính lẫn điện thoại (iOS Safari, Android Chrome, Zalo WebView):
+       * - Trên điện thoại: Ưu tiên mở bảng Chia sẻ gốc (navigator.share -> bấm "Lưu hình ảnh" vào Thư viện ảnh).
+       *   Nếu trình duyệt trong Zalo không hỗ trợ share file -> mở khung ảnh PNG thật để nhấn giữ lưu 2 giây!
+       * - Trên máy tính: Tải thẳng file .png về thư mục Downloads.
+       */
+      async function savePngSmart(pngBlob, filename, titleText) {
+        if (isMobile) {
+          try {
+            const file = new File([pngBlob], filename, { type: 'image/png' });
+            if (navigator.canShare && navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: titleText });
+              showToast('Hãy chọn "Lưu hình ảnh" để lưu vào Thư viện ảnh điện thoại nhé!');
+              return;
+            }
+          } catch (err) {
+            if (err && err.name === 'AbortError') return;
+          }
+          const dataUrl = await blobToDataUrl(pngBlob);
+          openMobileSaveOverlay(dataUrl, titleText);
+          return;
+        }
+
+        const objUrl = URL.createObjectURL(pngBlob);
+        const a = document.createElement('a');
+        a.href = objUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+        showToast('Đã tải ảnh (.PNG) về máy thành công!');
+      }
+
+      // Chuyển ảnh VietQR (kể cả định dạng SVG từ VietQR) sang Canvas PNG thật 100% để mọi App Ngân hàng đọc được
+      function renderImgToPngCanvas(imgEl) {
+        const w = (imgEl.naturalWidth || 540) * 2;
+        const h = (imgEl.naturalHeight || 640) * 2;
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(imgEl, 0, 0, w, h);
+        return canvas;
+      }
+
+      function convertImgElementToPngBlob(imgEl) {
+        return new Promise((resolve, reject) => {
+          try {
+            const canvas = renderImgToPngCanvas(imgEl);
+            canvas.toBlob((blob) => {
+              if (blob) resolve(blob);
+              else reject(new Error('Không tạo được PNG'));
+            }, 'image/png');
+          } catch (err) {
+            reject(err);
+          }
+        });
       }
 
       const qrImg = document.getElementById('receipt-qr-img');
       if (qrImg) {
+        // Tự chuyển ảnh QR hiển thị trên trang sang data:image/png thật sau khi tải xong,
+        // giúp phụ huynh trên iPhone/Zalo có thể nhấn giữ trực tiếp vào mã QR để Lưu vào Ảnh luôn!
+        const upgradeQrToRealPng = () => {
+          if (qrImg.dataset.pngReady === '1') return;
+          try {
+            const canvas = renderImgToPngCanvas(qrImg);
+            const pngDataUrl = canvas.toDataURL('image/png');
+            if (pngDataUrl && pngDataUrl.startsWith('data:image/png')) {
+              qrImg.dataset.pngReady = '1';
+              qrImg.src = pngDataUrl;
+            }
+          } catch (_) {}
+        };
+        if (qrImg.complete && qrImg.naturalWidth > 0) {
+          upgradeQrToRealPng();
+        } else {
+          qrImg.addEventListener('load', upgradeQrToRealPng);
+        }
+
         qrImg.addEventListener('error', () => {
           const fb = qrImg.dataset.fallbackSrc || '';
           if (fb && qrImg.getAttribute('src') !== fb) {
@@ -686,49 +836,23 @@
         });
       }
 
-      // Chuyển ảnh VietQR (kể cả định dạng SVG từ VietQR) sang file PNG thật 100% để mọi App Ngân hàng đọc được
-      function convertImgElementToPngBlob(imgEl) {
-        return new Promise((resolve, reject) => {
-          const w = (imgEl.naturalWidth || 540) * 2;
-          const h = (imgEl.naturalHeight || 640) * 2;
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, w, h);
-          try {
-            ctx.drawImage(imgEl, 0, 0, w, h);
-            canvas.toBlob((blob) => {
-              if (blob) resolve(blob);
-              else reject(new Error('Không tạo được PNG'));
-            }, 'image/png');
-          } catch (err) {
-            reject(err);
-          }
-        });
-      }
-
       // Lưu riêng ảnh mã QR về điện thoại để phụ huynh mở App Ngân hàng -> Chọn ảnh QR từ thư viện
       const saveQrOnlyBtn = document.getElementById('save-qr-only-btn');
       if (saveQrOnlyBtn && qrImg) {
         saveQrOnlyBtn.addEventListener('click', async () => {
           const orig = saveQrOnlyBtn.innerHTML;
           saveQrOnlyBtn.disabled = true;
-          saveQrOnlyBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
+          saveQrOnlyBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang chuẩn bị...';
           try {
             const pngBlob = await convertImgElementToPngBlob(qrImg);
-            const objUrl = URL.createObjectURL(pngBlob);
-            const a = document.createElement('a');
-            a.href = objUrl;
-            a.download = <%- JSON.stringify(`VietQR_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
-            showToast('Đã lưu ảnh mã QR (.PNG)! Quý phụ huynh mở App Ngân hàng -> Quét QR -> Chọn ảnh vừa lưu nhé.');
+            const fileName = <%- JSON.stringify(`VietQR_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
+            await savePngSmart(pngBlob, fileName, 'Mã VietQR đóng học phí');
           } catch (_) {
-            window.open(qrImg.dataset.fallbackSrc || qrImg.src, '_blank', 'noopener');
+            if (qrImg.src && qrImg.src.startsWith('data:image/')) {
+              openMobileSaveOverlay(qrImg.src, 'Mã VietQR đóng học phí');
+            } else {
+              window.open(qrImg.dataset.fallbackSrc || qrImg.src, '_blank', 'noopener');
+            }
           } finally {
             saveQrOnlyBtn.disabled = false;
             saveQrOnlyBtn.innerHTML = orig;
@@ -799,14 +923,9 @@
           downloadCardBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang tải...';
           try {
             const canvas = await renderReceiptCanvas();
-            const url = canvas.toDataURL('image/png');
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = <%- JSON.stringify(`Phieu_Hoc_Phi_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            showToast('Đã tải ảnh Phiếu học phí về máy!');
+            const pngBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            const fileName = <%- JSON.stringify(`Phieu_Hoc_Phi_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
+            await savePngSmart(pngBlob, fileName, 'Phiếu thông báo học phí');
           } catch (err) {
             alert('Không thể xuất ảnh: ' + err.message);
           } finally {
