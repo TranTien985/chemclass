@@ -83,7 +83,10 @@ enrollmentSchema.index({ student_id: 1, status: 1 });
 
 const sessionSchema = new Schema(
   {
-    class_id: { type: Schema.Types.ObjectId, ref: 'Class', required: true },
+    class_id: { type: Schema.Types.ObjectId, ref: 'Class', default: null },
+    is_trial: { type: Number, enum: [0, 1], default: 0 },
+    custom_title: { type: String, default: '', trim: true },
+    location: { type: String, default: '', trim: true },
     session_date: { type: String, required: true },
     start_time: { type: String, required: true },
     end_time: { type: String, required: true },
@@ -112,7 +115,7 @@ attendanceSchema.index({ student_id: 1, status: 1 });
 
 const invoiceItemSchema = new Schema(
   {
-    class_id: { type: Schema.Types.ObjectId, ref: 'Class', required: true },
+    class_id: { type: Schema.Types.ObjectId, ref: 'Class', default: null },
     class_name_snapshot: { type: String, required: true },
     sessions_count: { type: Number, default: 0 },
     unit_price: { type: Number, default: 0 },

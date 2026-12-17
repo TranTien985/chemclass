@@ -2,243 +2,788 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0">
   <title><%= title %></title>
   <link rel="icon" type="image/png" href="/images/favicon.png">
   <link rel="apple-touch-icon" href="/images/favicon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <script defer src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
-    body {
-      background-color: #f4f7fb;
-      background-image:
-        radial-gradient(at 10% 10%, rgba(186, 230, 253, 0.34) 0px, transparent 52%),
-        radial-gradient(at 90% 15%, rgba(224, 231, 255, 0.32) 0px, transparent 52%),
-        linear-gradient(160deg, #f8fafc 0%, #f1f6fc 50%, #edf3fa 100%);
-      background-attachment: fixed;
-      color: #0f172a;
-      font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    :root {
+      --bg-page: #eaf1f8;
+      --ink-900: #0f172a;
+      --ink-700: #334155;
+      --ink-500: #64748b;
+      --line-soft: #e2e8f0;
+      --brand-600: #0284c7;
+      --brand-700: #1d4ed8;
     }
-    .receipt-sheet {
-      max-width: 760px;
-      margin: 2rem auto;
-      background: rgba(255, 255, 255, 0.95);
-      backdrop-filter: blur(16px);
-      border: 1px solid #ffffff;
-      border-radius: 22px;
-      box-shadow: 0 16px 40px rgba(2, 132, 199, 0.1);
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      background-color: var(--bg-page);
+      background-image:
+        radial-gradient(at 15% 0%, rgba(14, 165, 233, 0.16) 0px, transparent 50%),
+        radial-gradient(at 85% 10%, rgba(37, 99, 235, 0.12) 0px, transparent 50%);
+      color: var(--ink-900);
+      font-family: 'Be Vietnam Pro', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      font-variant-numeric: tabular-nums;
+      min-height: 100vh;
+      padding: 0.85rem 0.75rem 2.25rem;
+    }
+
+    /* Khung chuẩn tỷ lệ màn hình điện thoại (440px) — hiển thị gọn đẹp cả trên Zalo mobile & khi chụp gửi ảnh */
+    .mobile-bill-shell {
+      max-width: 440px;
+      margin: 0 auto;
+    }
+
+    .top-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 0.45rem;
+      margin-bottom: 0.7rem;
+    }
+    .top-actions .btn {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.5rem 0.65rem;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.35rem;
+      white-space: nowrap;
+    }
+
+    .bill-card {
+      background: #ffffff;
+      border-radius: 24px;
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      box-shadow:
+        0 18px 40px -14px rgba(15, 23, 42, 0.14),
+        0 4px 12px rgba(2, 132, 199, 0.06);
       overflow: hidden;
     }
-    .receipt-header {
-      background: linear-gradient(135deg, #0284c7, #2563eb);
+
+    /* Header Mobile */
+    .bill-header {
+      position: relative;
+      background: linear-gradient(145deg, #0f172a 0%, #1e3a8a 52%, #0284c7 100%);
       color: #ffffff;
-      padding: 1.85rem 2.25rem;
+      padding: 1.25rem 1.25rem 1.35rem;
+      overflow: hidden;
     }
-    .badge {
+    .bill-header::after {
+      content: '';
+      position: absolute;
+      width: 190px;
+      height: 190px;
+      right: -55px;
+      top: -65px;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(56, 189, 248, 0.3) 0%, rgba(56, 189, 248, 0) 70%);
+      pointer-events: none;
+    }
+
+    .header-top-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .bill-tag {
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: #bae6fd;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 0.24rem 0.62rem;
       border-radius: 999px;
     }
+    .month-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      background: #ffffff;
+      color: var(--brand-700);
+      padding: 0.25rem 0.72rem;
+      border-radius: 999px;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.15);
+    }
+
+    .tutor-title {
+      font-size: 1.22rem;
+      font-weight: 800;
+      line-height: 1.25;
+      margin: 0 0 0.3rem;
+    }
+    .tutor-phone-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: rgba(255, 255, 255, 0.9);
+      text-decoration: none;
+      font-size: 0.82rem;
+      background: rgba(255, 255, 255, 0.12);
+      padding: 0.24rem 0.65rem;
+      border-radius: 999px;
+    }
+    .tutor-phone-link:hover {
+      color: #ffffff;
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Hộp tổng tiền nổi bật ngay đầu phiếu */
+    .hero-amount-box {
+      margin-top: 1rem;
+      background: rgba(255, 255, 255, 0.98);
+      color: var(--ink-900);
+      border-radius: 18px;
+      padding: 0.95rem 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+    }
+    .hero-amount-label {
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--ink-500);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 0.15rem;
+    }
+    .hero-amount-number {
+      font-size: 1.55rem;
+      font-weight: 800;
+      color: var(--brand-700);
+      line-height: 1.15;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 0.34rem 0.7rem;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .status-pill-paid {
+      background: #dcfce7;
+      color: #15803d;
+      border: 1px solid #86efac;
+    }
+    .status-pill-partial {
+      background: #fef9c3;
+      color: #a16207;
+      border: 1px solid #fde047;
+    }
+    .status-pill-unpaid {
+      background: #fee2e2;
+      color: #b91c1c;
+      border: 1px solid #fca5a5;
+    }
+
+    .bill-body {
+      padding: 1.15rem 1.15rem 1.35rem;
+    }
+
+    /* Thông tin học sinh gọn 2 cột trên mobile */
+    .student-strip {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      align-items: center;
+      background: #f8fafc;
+      border: 1px solid var(--line-soft);
+      border-radius: 16px;
+      padding: 0.85rem 0.95rem;
+      margin-bottom: 1.1rem;
+    }
+    .st-label {
+      font-size: 0.72rem;
+      color: var(--ink-500);
+      font-weight: 600;
+      margin-bottom: 0.12rem;
+    }
+    .st-name {
+      font-size: 1.05rem;
+      font-weight: 800;
+      color: var(--ink-900);
+      line-height: 1.25;
+    }
+    .st-meta {
+      font-size: 0.78rem;
+      color: var(--ink-500);
+      margin-top: 0.15rem;
+    }
+    .session-count-badge {
+      background: #e0f2fe;
+      color: #0369a1;
+      border: 1px solid #bae6fd;
+      border-radius: 14px;
+      padding: 0.45rem 0.75rem;
+      text-align: center;
+      min-width: 74px;
+    }
+    .session-count-badge strong {
+      display: block;
+      font-size: 1.1rem;
+      font-weight: 800;
+      line-height: 1.1;
+    }
+    .session-count-badge span {
+      font-size: 0.68rem;
+      font-weight: 600;
+    }
+
+    .sec-title {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-700);
+      margin-bottom: 0.6rem;
+    }
+    .sec-title i {
+      color: var(--brand-600);
+      font-size: 0.95rem;
+    }
+
+    /* Danh sách lớp học & ngày đi học dạng thẻ dọc */
+    .class-list-box {
+      border: 1px solid var(--line-soft);
+      border-radius: 16px;
+      overflow: hidden;
+      margin-bottom: 1.1rem;
+    }
+    .class-row {
+      padding: 0.85rem 0.95rem;
+      border-bottom: 1px solid var(--line-soft);
+      background: #ffffff;
+    }
+    .class-row:last-child {
+      border-bottom: none;
+    }
+    .date-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.22rem;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      color: var(--ink-700);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 0.16rem 0.48rem;
+      border-radius: 7px;
+    }
+    .bill-summary-rows {
+      background: #f8fafc;
+      border-top: 1px solid var(--line-soft);
+      padding: 0.75rem 0.95rem;
+      font-size: 0.84rem;
+    }
+
+    /* Đường rãnh xé vé điện tử (Ticket Perforation) */
+    .ticket-cut {
+      position: relative;
+      margin: 1.15rem -1.15rem;
+      display: flex;
+      align-items: center;
+    }
+    .ticket-cut::before,
+    .ticket-cut::after {
+      content: '';
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--bg-page);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+      flex-shrink: 0;
+    }
+    .ticket-cut::before { margin-left: -10px; }
+    .ticket-cut::after { margin-right: -10px; }
+    .ticket-cut-line {
+      flex-grow: 1;
+      border-top: 1.5px dashed #cbd5e1;
+    }
+
+    /* Khu vực QR & Chuyển khoản dọc tối ưu cho thao tác chạm bằng ngón cái trên điện thoại */
+    .qr-mobile-card {
+      background: linear-gradient(180deg, #f0f9ff 0%, #f8fbff 100%);
+      border: 1.5px solid #bae6fd;
+      border-radius: 18px;
+      padding: 1rem;
+      margin-bottom: 1rem;
+    }
+    .qr-center-stage {
+      background: #ffffff;
+      border: 1px solid #dbeafe;
+      border-radius: 16px;
+      padding: 0.85rem;
+      text-align: center;
+      margin-bottom: 0.85rem;
+      box-shadow: 0 6px 16px rgba(2, 132, 199, 0.07);
+    }
+    .qr-center-stage img {
+      width: 215px;
+      max-width: 100%;
+      height: auto;
+      border-radius: 8px;
+    }
+
+    .copy-field-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 0.55rem 0.75rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-bottom: 0.5rem;
+    }
+    .copy-field-card:last-child {
+      margin-bottom: 0;
+    }
+    .cf-label {
+      font-size: 0.7rem;
+      color: var(--ink-500);
+      font-weight: 600;
+    }
+    .cf-value {
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--ink-900);
+      word-break: break-word;
+    }
+    .tap-copy-btn {
+      border: 1px solid #bae6fd;
+      background: #f0f9ff;
+      color: var(--brand-600);
+      font-size: 0.76rem;
+      font-weight: 700;
+      border-radius: 9px;
+      padding: 0.38rem 0.68rem;
+      flex-shrink: 0;
+      min-height: 34px;
+      transition: all 0.15s ease;
+    }
+    .tap-copy-btn:active,
+    .tap-copy-btn:hover {
+      background: var(--brand-600);
+      color: #ffffff;
+      border-color: var(--brand-600);
+    }
+
+    .paid-confirm-box {
+      background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+      border: 1px solid #86efac;
+      border-radius: 16px;
+      padding: 0.95rem 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .footer-note-card {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      color: #78350f;
+      border-radius: 14px;
+      padding: 0.75rem 0.9rem;
+      font-size: 0.82rem;
+      line-height: 1.45;
+      display: flex;
+      align-items: flex-start;
+      gap: 0.55rem;
+    }
+
+    @media (max-width: 390px) {
+      .top-actions { grid-template-columns: 1fr 1fr; }
+      .top-actions .btn-print-wrap { grid-column: span 2; }
+      .hero-amount-number { font-size: 1.38rem; }
+    }
+
     @media print {
-      body { background: #ffffff; }
-      .receipt-sheet { margin: 0; border: none; box-shadow: none; max-width: 100%; }
+      body { background: #ffffff; padding: 0; }
+      .mobile-bill-shell { max-width: 100%; }
+      .bill-card { border: none; box-shadow: none; border-radius: 0; }
+      .ticket-cut::before, .ticket-cut::after { display: none; }
       .no-print { display: none !important; }
     }
   </style>
 </head>
 <body>
   <%
-    // Ánh xạ nhanh mã ngân hàng phổ biến sang VietQR để hiển thị mã QR quét tự động nếu có STK
-    const rawBank = (settings.bank_name || '').toLowerCase().replace(/\s+/g, '');
-    const bankCodeMap = {
-      vietcombank: 'VCB', vcb: 'VCB',
-      mbbank: 'MB', mb: 'MB', quanđoi: 'MB',
-      techcombank: 'TCB', tcb: 'TCB',
-      vietinbank: 'ICB', icb: 'ICB', ctg: 'ICB',
-      bidv: 'BIDV',
-      acb: 'ACB',
-      vpbank: 'VPB', vpb: 'VPB',
-      tpbank: 'TPB', tpb: 'TPB',
-      agribank: 'VBA', vba: 'VBA',
-      sacombank: 'STB', stb: 'STB',
-      vib: 'VIB',
-      hdbank: 'HDB',
-      shb: 'SHB',
-      msb: 'MSB',
-      ocb: 'OCB'
-    };
-    let vietQrCode = '';
-    for (const [k, code] of Object.entries(bankCodeMap)) {
-      if (rawBank.includes(k)) { vietQrCode = code; break; }
-    }
-    const transferContent = `Hoc phi Hoa T${invoice.month_display} ${invoice.student_name}`;
-    const qrUrl = (vietQrCode && settings.bank_account_no && invoice.remaining_amount > 0)
-      ? `https://img.vietqr.io/image/${vietQrCode}-${encodeURIComponent(settings.bank_account_no.trim())}-compact2.png?amount=${invoice.remaining_amount}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent(settings.bank_account_name || '')}`
-      : '';
+    const transferContent = invoice.transfer_content || `Hoc phi Hoa T${invoice.month_display} ${invoice.student_name}`;
+    const qrUrl = invoice.qr_url || '';
+    const amountToPay = invoice.payment_status === 'paid' ? invoice.total_amount : invoice.remaining_amount;
   %>
 
-  <div class="container px-3">
-    <div class="receipt-sheet">
-      <div class="receipt-header d-flex flex-wrap justify-content-between align-items-center gap-3">
-        <div>
-          <div class="small text-white-50 text-uppercase fw-semibold mb-1">Phiếu thông báo học phí</div>
-          <h1 class="h4 fw-bold mb-1"><%= settings.tutor_name || 'Lớp Hoá Gia Sư' %></h1>
-          <% if (settings.tutor_phone) { %>
-            <div class="small text-white-50"><i class="bi bi-telephone me-1"></i>Liên hệ gia sư: <%= settings.tutor_phone %></div>
-          <% } %>
+  <div class="mobile-bill-shell">
+    <!-- Thanh thao tác nhanh phía trên (ẩn khi chụp ảnh gửi Zalo hoặc khi in) -->
+    <div class="top-actions no-print">
+      <button type="button" id="copy-receipt-img-btn" class="btn btn-primary shadow-sm">
+        <i class="bi bi-clipboard-check"></i> Copy ảnh Phiếu
+      </button>
+      <button type="button" id="download-receipt-img-btn" class="btn btn-outline-primary bg-white">
+        <i class="bi bi-download"></i> Tải ảnh Phiếu
+      </button>
+      <button type="button" id="print-receipt-btn" class="btn btn-outline-secondary bg-white btn-print-wrap" title="In hoặc lưu PDF">
+        <i class="bi bi-printer"></i>
+      </button>
+    </div>
+
+    <div id="capture-toast" class="alert alert-success py-2 px-3 small fw-semibold rounded-3 d-none no-print mb-2"></div>
+
+    <!-- Tờ Phiếu Học Phí Dọc Chuẩn Màn Hình Điện Thoại -->
+    <div id="receipt-capture-card" class="bill-card">
+      <!-- Phần đầu phiếu -->
+      <div class="bill-header">
+        <div class="header-top-row">
+          <span class="bill-tag"><i class="bi bi-mortarboard-fill me-1"></i>Phiếu thông báo học phí</span>
+          <span class="month-badge">Tháng <%= invoice.month_display %></span>
         </div>
-        <div class="text-md-end">
-          <div class="badge bg-white text-primary fs-6 px-3 py-2 shadow-sm">Tháng <%= invoice.month_display %></div>
+
+        <h1 class="tutor-title"><%= settings.tutor_name || 'Lớp Hoá Gia Sư' %></h1>
+        <% if (settings.tutor_phone) { %>
+          <a href="tel:<%= settings.tutor_phone %>" class="tutor-phone-link">
+            <i class="bi bi-telephone-fill"></i> Liên hệ: <strong><%= settings.tutor_phone %></strong>
+          </a>
+        <% } %>
+
+        <!-- Tổng tiền nổi bật ngay tầm mắt đầu tiên trên điện thoại -->
+        <div class="hero-amount-box">
+          <div>
+            <div class="hero-amount-label">
+              <%= (invoice.paid_amount > 0 && invoice.remaining_amount > 0) ? 'Còn cần thanh toán' : 'Tổng học phí tháng' %>
+            </div>
+            <div class="hero-amount-number"><%= formatVND(amountToPay) %></div>
+          </div>
+
+          <div>
+            <% if (invoice.payment_status === 'paid') { %>
+              <span class="status-pill status-pill-paid">
+                <i class="bi bi-check-circle-fill"></i> Đã hoàn thành
+              </span>
+            <% } else if (invoice.payment_status === 'partial') { %>
+              <span class="status-pill status-pill-partial">
+                <i class="bi bi-clock-history"></i> Đóng 1 phần
+              </span>
+            <% } else { %>
+              <span class="status-pill status-pill-unpaid">
+                <i class="bi bi-exclamation-circle-fill"></i> Chưa thanh toán
+              </span>
+            <% } %>
+          </div>
         </div>
       </div>
 
-      <div class="p-4 p-md-5">
-        <!-- Thông tin học sinh -->
-        <div class="row g-3 mb-4 pb-3 border-bottom">
-          <div class="col-sm-6">
-            <div class="small text-muted">Học sinh</div>
-            <div class="fw-bold fs-5"><%= invoice.student_name %></div>
-            <% if (invoice.student_grade) { %>
-              <div class="small text-muted">Khối / Lớp: <%= invoice.student_grade %></div>
-            <% } %>
+      <!-- Phần thân phiếu -->
+      <div class="bill-body">
+        <!-- Học sinh & Số buổi -->
+        <div class="student-strip">
+          <div>
+            <div class="st-label">Học sinh</div>
+            <div class="st-name"><%= invoice.student_name %></div>
+            <div class="st-meta">
+              <% if (invoice.student_grade) { %>Khối / Lớp: <strong><%= invoice.student_grade %></strong><% } %>
+              <% if (invoice.parent_name) { %><%= invoice.student_grade ? ' · ' : '' %>PH: <%= invoice.parent_name %><% } %>
+            </div>
           </div>
-          <div class="col-sm-6 text-sm-end">
-            <div class="small text-muted">Trạng thái học phí</div>
-            <% if (invoice.payment_status === 'paid') { %>
-              <span class="badge bg-success fs-6 px-3 py-2 mt-1">
-                <i class="bi bi-check-circle-fill me-1"></i> Đã hoàn thành
-              </span>
-            <% } else if (invoice.payment_status === 'partial') { %>
-              <span class="badge bg-warning text-dark fs-6 px-3 py-2 mt-1">Đã đóng một phần</span>
-            <% } else { %>
-              <span class="badge bg-danger fs-6 px-3 py-2 mt-1">Chưa thanh toán</span>
-            <% } %>
+          <div class="session-count-badge">
+            <strong><%= invoice.total_sessions %></strong>
+            <span>buổi học</span>
           </div>
         </div>
 
-        <!-- Chi tiết các buổi học -->
-        <h2 class="h6 fw-bold mb-3 text-primary">Chi tiết các buổi học trong tháng</h2>
-        <div class="table-responsive mb-4">
-          <table class="table table-bordered align-middle mb-0">
-            <thead class="table-light">
-              <tr>
-                <th>Lớp học & Ngày đi học</th>
-                <th class="text-center" style="width: 90px;">Số buổi</th>
-                <th class="text-end" style="width: 120px;">Đơn giá</th>
-                <th class="text-end" style="width: 135px;">Thành tiền</th>
-              </tr>
-            </thead>
-            <tbody>
-              <% items.forEach(it => { %>
-                <tr>
-                  <td>
-                    <div class="fw-semibold"><%= it.class_name_snapshot %></div>
-                    <% if (it.attended_dates_formatted && it.attended_dates_formatted.length > 0) { %>
-                      <div class="small text-muted mt-1">
-                        Ngày học: <%= it.attended_dates_formatted.join(', ') %>
-                      </div>
-                    <% } %>
-                  </td>
-                  <td class="text-center fw-semibold"><%= it.sessions_count %></td>
-                  <td class="text-end"><%= formatVND(it.unit_price) %></td>
-                  <td class="text-end fw-bold"><%= formatVND(it.subtotal) %></td>
-                </tr>
-              <% }) %>
-            </tbody>
-            <tfoot>
-              <tr>
-                <td colspan="3" class="text-end fw-bold">Tổng số buổi có mặt:</td>
-                <td class="text-end fw-bold"><%= invoice.total_sessions %> buổi</td>
-              </tr>
-              <tr class="table-light">
-                <td colspan="3" class="text-end fw-bold fs-6">Tổng cộng học phí:</td>
-                <td class="text-end fw-bold fs-5 text-primary"><%= formatVND(invoice.total_amount) %></td>
-              </tr>
-              <% if (invoice.paid_amount > 0) { %>
-                <tr>
-                  <td colspan="3" class="text-end text-muted">Đã thanh toán:</td>
-                  <td class="text-end fw-semibold text-success"><%= formatVND(invoice.paid_amount) %></td>
-                </tr>
-                <% if (invoice.remaining_amount > 0) { %>
-                  <tr>
-                    <td colspan="3" class="text-end fw-bold text-danger">Còn lại cần thanh toán:</td>
-                    <td class="text-end fw-bold text-danger"><%= formatVND(invoice.remaining_amount) %></td>
-                  </tr>
-                <% } %>
-              <% } %>
-            </tfoot>
-          </table>
+        <!-- Chi tiết từng lớp & ngày đi học -->
+        <div class="sec-title">
+          <i class="bi bi-calendar2-check-fill"></i>
+          <span>Chi tiết buổi học trong tháng</span>
         </div>
 
-        <!-- Thông tin chuyển khoản + VietQR tự động -->
-        <% if (settings.bank_name && settings.bank_account_no && invoice.payment_status !== 'paid') { %>
-          <div class="border rounded-4 p-3 p-md-4 mb-4" style="background: #f0f9ff; border-color: #bae6fd !important;">
-            <div class="row g-3 align-items-center">
-              <div class="<%= qrUrl ? 'col-md-7' : 'col-12' %>">
-                <div class="fw-bold small text-uppercase text-primary mb-2">
-                  <i class="bi bi-bank me-1"></i> Thông tin chuyển khoản học phí
-                </div>
-                <div class="row g-2 small">
-                  <div class="col-4 text-muted">Ngân hàng:</div>
-                  <div class="col-8 fw-semibold"><%= settings.bank_name %></div>
-                  <div class="col-4 text-muted">Số tài khoản:</div>
-                  <div class="col-8 fw-bold text-primary fs-6">
-                    <span id="stk-value"><%= settings.bank_account_no %></span>
-                    <button type="button" id="copy-stk-btn" class="btn btn-xs btn-outline-primary py-0 px-2 ms-1 small no-print">Sao chép</button>
+        <div class="class-list-box">
+          <% items.forEach(it => { %>
+            <div class="class-row">
+              <div class="d-flex justify-content-between align-items-start gap-2">
+                <div>
+                  <div class="fw-bold text-dark" style="font-size: 0.93rem;"><%= it.class_name_snapshot %></div>
+                  <div class="text-muted" style="font-size: 0.78rem;">
+                    <strong><%= it.sessions_count %> buổi</strong> × <%= formatVND(it.unit_price) %>
                   </div>
-                  <% if (settings.bank_account_name) { %>
-                    <div class="col-4 text-muted">Chủ tài khoản:</div>
-                    <div class="col-8 fw-semibold"><%= settings.bank_account_name %></div>
-                  <% } %>
-                  <div class="col-4 text-muted">Số tiền:</div>
-                  <div class="col-8 fw-bold text-danger"><%= formatVND(invoice.remaining_amount) %></div>
-                  <div class="col-4 text-muted">Nội dung CK:</div>
-                  <div class="col-8"><%= transferContent %></div>
+                </div>
+                <div class="fw-bold text-dark" style="font-size: 0.95rem;"><%= formatVND(it.subtotal) %></div>
+              </div>
+
+              <% if (it.attended_dates_formatted && it.attended_dates_formatted.length > 0) { %>
+                <div class="d-flex flex-wrap gap-1 mt-2">
+                  <% it.attended_dates_formatted.forEach(dStr => { %>
+                    <span class="date-pill"><i class="bi bi-check2 text-success"></i><%= dStr %></span>
+                  <% }) %>
+                </div>
+              <% } %>
+            </div>
+          <% }) %>
+
+          <div class="bill-summary-rows">
+            <div class="d-flex justify-content-between text-muted mb-1">
+              <span>Tổng số buổi có mặt</span>
+              <strong class="text-dark"><%= invoice.total_sessions %> buổi</strong>
+            </div>
+            <div class="d-flex justify-content-between align-items-center">
+              <span class="fw-bold text-dark">Tổng cộng học phí</span>
+              <strong class="text-primary fs-6"><%= formatVND(invoice.total_amount) %></strong>
+            </div>
+            <% if (invoice.paid_amount > 0) { %>
+              <div class="d-flex justify-content-between mt-1 pt-1 border-top">
+                <span class="text-muted">Đã thanh toán</span>
+                <strong class="text-success"><%= formatVND(invoice.paid_amount) %></strong>
+              </div>
+              <% if (invoice.remaining_amount > 0) { %>
+                <div class="d-flex justify-content-between mt-1">
+                  <span class="fw-bold text-danger">Còn lại cần đóng</span>
+                  <strong class="text-danger"><%= formatVND(invoice.remaining_amount) %></strong>
+                </div>
+              <% } %>
+            <% } %>
+          </div>
+        </div>
+
+        <!-- Phần Thanh toán VietQR hoặc Xác nhận Đã hoàn thành -->
+        <% if (invoice.payment_status === 'paid') { %>
+          <div class="paid-confirm-box">
+            <div class="rounded-circle bg-success text-white d-flex align-items-center justify-content-center flex-shrink-0" style="width: 38px; height: 38px;">
+              <i class="bi bi-check-lg fs-5"></i>
+            </div>
+            <div>
+              <div class="fw-bold text-success small">Đã hoàn thành học phí tháng <%= invoice.month_display %></div>
+              <div class="text-muted" style="font-size: 0.78rem;">Gia sư đã ghi nhận đủ <%= formatVND(invoice.total_amount) %>. Chân thành cảm ơn Quý phụ huynh!</div>
+            </div>
+          </div>
+        <% } else if (settings.bank_name && settings.bank_account_no) { %>
+          <div class="ticket-cut">
+            <div class="ticket-cut-line"></div>
+          </div>
+
+          <div class="sec-title">
+            <i class="bi bi-qr-code-scan"></i>
+            <span>Quét mã QR hoặc Chuyển khoản nhanh</span>
+          </div>
+
+          <div class="qr-mobile-card">
+            <% if (qrUrl) { %>
+              <div class="qr-center-stage qr-box">
+                <img
+                  id="receipt-qr-img"
+                  src="<%= qrUrl %>"
+                  alt="Mã VietQR chuyển khoản học phí"
+                  crossorigin="anonymous"
+                >
+                <div class="text-muted mt-1" style="font-size: 0.74rem;">
+                  Quét mã tự động điền sẵn <strong><%= formatVND(invoice.remaining_amount) %></strong> & nội dung
+                </div>
+                <div class="mt-2 no-print">
+                  <button type="button" id="save-qr-only-btn" class="btn btn-sm btn-primary rounded-pill px-3 fw-semibold" style="font-size: 0.78rem;">
+                    <i class="bi bi-download me-1"></i> Lưu ảnh QR để mở bằng App Ngân hàng
+                  </button>
                 </div>
               </div>
-              <% if (qrUrl) { %>
-                <div class="col-md-5 text-center qr-box">
-                  <img
-                    src="<%= qrUrl %>"
-                    alt="Mã QR chuyển khoản"
-                    class="img-fluid rounded-3 border bg-white p-2 shadow-sm"
-                    style="max-height: 210px;"
-                    onerror="this.closest('.qr-box').style.display='none'"
-                  >
-                  <div class="small text-muted mt-1">Quét QR đúng sẵn số tiền & nội dung</div>
-                </div>
-              <% } %>
+            <% } %>
+
+            <!-- Các dòng thông tin dễ chạm 1 ngón tay trên điện thoại -->
+            <div class="copy-field-card">
+              <div>
+                <div class="cf-label">Ngân hàng thụ hưởng</div>
+                <div class="cf-value"><%= settings.bank_name %><% if (settings.bank_account_name) { %> · <span class="fw-semibold"><%= settings.bank_account_name %></span><% } %></div>
+              </div>
+            </div>
+
+            <div class="copy-field-card">
+              <div>
+                <div class="cf-label">Số tài khoản</div>
+                <div class="cf-value text-primary fs-6" id="stk-value"><%= settings.bank_account_no %></div>
+              </div>
+              <button type="button" id="copy-stk-btn" class="tap-copy-btn no-print" data-copy="<%= settings.bank_account_no %>">
+                Sao chép
+              </button>
+            </div>
+
+            <div class="copy-field-card">
+              <div>
+                <div class="cf-label">Số tiền chuyển khoản</div>
+                <div class="cf-value text-danger fs-6"><%= formatVND(invoice.remaining_amount) %></div>
+              </div>
+              <button type="button" class="tap-copy-btn no-print quick-copy-btn" data-copy="<%= invoice.remaining_amount %>">
+                Sao chép
+              </button>
+            </div>
+
+            <div class="copy-field-card">
+              <div>
+                <div class="cf-label">Nội dung chuyển khoản</div>
+                <div class="cf-value" style="font-size: 0.84rem;"><%= transferContent %></div>
+              </div>
+              <button type="button" class="tap-copy-btn no-print quick-copy-btn" data-copy="<%= transferContent %>">
+                Sao chép
+              </button>
             </div>
           </div>
         <% } %>
 
         <% if (settings.invoice_footer_note) { %>
-          <p class="small text-muted fst-italic mb-4"><%= settings.invoice_footer_note %></p>
+          <div class="footer-note-card">
+            <i class="bi bi-chat-heart-fill text-warning fs-6 flex-shrink-0 mt-1"></i>
+            <div><%= settings.invoice_footer_note %></div>
+          </div>
         <% } %>
-
-        <div class="d-flex justify-content-end no-print">
-          <button type="button" id="print-receipt-btn" class="btn btn-outline-primary rounded-3">
-            <i class="bi bi-printer me-1"></i> In phiếu / Lưu PDF
-          </button>
-        </div>
       </div>
     </div>
   </div>
 
   <script>
     (function () {
+      const toastEl = document.getElementById('capture-toast');
+      function showToast(msg) {
+        if (!toastEl) return;
+        toastEl.innerHTML = '<i class="bi bi-check-circle-fill me-1"></i>' + msg;
+        toastEl.classList.remove('d-none');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.add('d-none'), 4000);
+      }
+
+      const qrImg = document.getElementById('receipt-qr-img');
+      if (qrImg) {
+        qrImg.addEventListener('error', () => {
+          const box = qrImg.closest('.qr-box');
+          if (box) box.style.display = 'none';
+        });
+      }
+
+      // Lưu riêng ảnh mã QR về điện thoại để phụ huynh mở App Ngân hàng -> Chọn ảnh QR từ thư viện
+      const saveQrOnlyBtn = document.getElementById('save-qr-only-btn');
+      if (saveQrOnlyBtn && qrImg) {
+        saveQrOnlyBtn.addEventListener('click', async () => {
+          const orig = saveQrOnlyBtn.innerHTML;
+          saveQrOnlyBtn.disabled = true;
+          saveQrOnlyBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang lưu...';
+          try {
+            const resp = await fetch(qrImg.src, { mode: 'cors' });
+            const blob = await resp.blob();
+            const objUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = objUrl;
+            a.download = <%- JSON.stringify(`VietQR_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+            showToast('Đã lưu ảnh mã QR! Quý phụ huynh mở App Ngân hàng -> Quét QR -> Chọn ảnh vừa lưu nhé.');
+          } catch (_) {
+            window.open(qrImg.src, '_blank', 'noopener');
+          } finally {
+            saveQrOnlyBtn.disabled = false;
+            saveQrOnlyBtn.innerHTML = orig;
+          }
+        });
+      }
+
       const printBtn = document.getElementById('print-receipt-btn');
       if (printBtn) {
         printBtn.addEventListener('click', () => window.print());
       }
+
+      async function handleCopyBtn(btn) {
+        const val = btn.dataset.copy || '';
+        if (!val || !navigator.clipboard) return;
+        await navigator.clipboard.writeText(val.trim());
+        const orig = btn.textContent;
+        btn.textContent = 'Đã chép!';
+        setTimeout(() => { btn.textContent = orig; }, 1600);
+      }
+
       const copyStkBtn = document.getElementById('copy-stk-btn');
       if (copyStkBtn) {
-        copyStkBtn.addEventListener('click', async () => {
-          const stk = document.getElementById('stk-value').textContent.trim();
-          if (navigator.clipboard) {
-            await navigator.clipboard.writeText(stk);
-            copyStkBtn.textContent = 'Đã sao chép!';
+        copyStkBtn.addEventListener('click', () => handleCopyBtn(copyStkBtn));
+      }
+      document.querySelectorAll('.quick-copy-btn').forEach((btn) => {
+        btn.addEventListener('click', () => handleCopyBtn(btn));
+      });
+
+      async function renderReceiptCanvas() {
+        if (typeof window.html2canvas !== 'function') {
+          throw new Error('Đang tải thư viện chụp ảnh, vui lòng thử lại sau 1 giây.');
+        }
+        const card = document.getElementById('receipt-capture-card');
+        return window.html2canvas(card, {
+          scale: 2.5,
+          useCORS: true,
+          backgroundColor: '#ffffff',
+          ignoreElements: (el) => el.classList && el.classList.contains('no-print')
+        });
+      }
+
+      const copyCardBtn = document.getElementById('copy-receipt-img-btn');
+      if (copyCardBtn) {
+        copyCardBtn.addEventListener('click', async () => {
+          const orig = copyCardBtn.innerHTML;
+          copyCardBtn.disabled = true;
+          copyCardBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang tạo...';
+          try {
+            const canvas = await renderReceiptCanvas();
+            const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            showToast('Đã copy ảnh Phiếu dọc chuẩn màn hình điện thoại! Nhấn Ctrl + V vào Zalo để gửi.');
+          } catch (_) {
+            showToast('Trình duyệt không cho copy ảnh trực tiếp — hãy bấm "Tải ảnh Phiếu" bên cạnh nhé.');
+          } finally {
+            copyCardBtn.disabled = false;
+            copyCardBtn.innerHTML = orig;
+          }
+        });
+      }
+
+      const downloadCardBtn = document.getElementById('download-receipt-img-btn');
+      if (downloadCardBtn) {
+        downloadCardBtn.addEventListener('click', async () => {
+          const orig = downloadCardBtn.innerHTML;
+          downloadCardBtn.disabled = true;
+          downloadCardBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang tải...';
+          try {
+            const canvas = await renderReceiptCanvas();
+            const url = canvas.toDataURL('image/png');
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = <%- JSON.stringify(`Phieu_Hoc_Phi_${(invoice.student_name || 'HS').replace(/\s+/g, '_')}_T${(invoice.month_key || '')}.png`) %>;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            showToast('Đã tải ảnh Phiếu học phí về máy!');
+          } catch (err) {
+            alert('Không thể xuất ảnh: ' + err.message);
+          } finally {
+            downloadCardBtn.disabled = false;
+            downloadCardBtn.innerHTML = orig;
           }
         });
       }

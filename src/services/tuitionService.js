@@ -270,6 +270,63 @@ async function summarizeMonth(monthKey) {
 }
 
 /**
+ * Tạo đường dẫn mã VietQR tự động điền sẵn số tiền & nội dung chuyển khoản cho từng học sinh
+ */
+function buildVietQrInfo({ invoice, settings }) {
+  const rawBank = String(settings?.bank_name || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/\s+/g, '');
+
+  const bankCodeMap = {
+    vietcombank: 'VCB', vcb: 'VCB',
+    mbbank: 'MB', mb: 'MB', quandoi: 'MB',
+    techcombank: 'TCB', tcb: 'TCB',
+    vietinbank: 'ICB', icb: 'ICB', ctg: 'ICB',
+    bidv: 'BIDV',
+    acb: 'ACB',
+    vpbank: 'VPB', vpb: 'VPB',
+    tpbank: 'TPB', tpb: 'TPB',
+    agribank: 'VBA', vba: 'VBA',
+    sacombank: 'STB', stb: 'STB',
+    vib: 'VIB',
+    hdbank: 'HDB',
+    shb: 'SHB',
+    msb: 'MSB',
+    ocb: 'OCB',
+    lpbank: 'LPB', lienviet: 'LPB', lpb: 'LPB',
+    seabank: 'SEAB',
+    eximbank: 'EIB',
+    scb: 'SCB',
+    cake: 'CAKE',
+    timo: 'TIMO'
+  };
+
+  let vietQrCode = '';
+  for (const [k, code] of Object.entries(bankCodeMap)) {
+    if (rawBank.includes(k)) {
+      vietQrCode = code;
+      break;
+    }
+  }
+
+  const monthDisp = invoice.month_display || formatMonthDisplay(invoice.month_key);
+  const transferContent = `Hoc phi Hoa T${monthDisp} ${invoice.student_name || ''}`.trim();
+  const remaining = Math.max(0, Number(invoice.remaining_amount ?? ((invoice.total_amount || 0) - (invoice.paid_amount || 0))));
+  const accNo = String(settings?.bank_account_no || '').trim();
+  const accName = String(settings?.bank_account_name || '').trim();
+
+  const qrUrl =
+    vietQrCode && accNo && remaining > 0 && invoice.payment_status !== 'paid'
+      ? `https://img.vietqr.io/image/${vietQrCode}-${encodeURIComponent(accNo)}-compact2.png?amount=${remaining}&addInfo=${encodeURIComponent(transferContent)}&accountName=${encodeURIComponent(accName)}`
+      : '';
+
+  return { qrUrl, transferContent, vietQrCode };
+}
+
+/**
  * Tạo nội dung tin nhắn Zalo từ Mẫu tin nhắn chung (hỗ trợ các biến thay thế tiếng Việt dễ nhớ)
  */
 function buildZaloMessage({ invoice, items, settings, publicUrl, template, allSettings }) {
@@ -419,6 +476,14 @@ async function getMonthTuitionOverview(monthKey, baseOrigin = '') {
     inv.public_url = publicUrl;
 
     const receiptSettings = await resolveReceiptSettings(inv.bank_snapshot, liveSettings);
+    const qrInfo = buildVietQrInfo({ invoice: inv, settings: receiptSettings });
+    inv.qr_url = qrInfo.qrUrl;
+    inv.transfer_content = qrInfo.transferContent;
+    inv.bank_display =
+      receiptSettings?.bank_name && receiptSettings?.bank_account_no
+        ? `${receiptSettings.bank_name} · ${receiptSettings.bank_account_no}`
+        : '';
+
     inv.generated_zalo_message = buildZaloMessage({
       invoice: inv,
       items: inv.items,
@@ -679,6 +744,9 @@ async function getPublicReceiptByToken(shareToken) {
   const settings = await resolveReceiptSettings(invoice.bank_snapshot);
   invoice.remaining_amount = Math.max(0, invoice.total_amount - invoice.paid_amount);
   invoice.month_display = formatMonthDisplay(invoice.month_key);
+  const qrInfo = buildVietQrInfo({ invoice, settings });
+  invoice.qr_url = qrInfo.qrUrl;
+  invoice.transfer_content = qrInfo.transferContent;
 
   return {
     invoice,
@@ -776,5 +844,6 @@ module.exports = {
   rotateShareToken,
   getPublicReceiptByToken,
   buildZaloMessage,
+  buildVietQrInfo,
   exportMonthCsvBuffer
 };

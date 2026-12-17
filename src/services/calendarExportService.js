@@ -47,10 +47,15 @@ function buildGoogleCalendarEventUrl(session) {
   const startDt = formatIcsLocalDateTime(session.session_date, session.start_time);
   const endDt = formatIcsLocalDateTime(session.session_date, session.end_time);
 
-  const summary = `${session.is_makeup ? '[Dạy bù] ' : ''}${session.class_name}`;
-  const detailsParts = [
-    `Hình thức: ${session.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp nhóm'}`
-  ];
+  const typeLabel =
+    session.class_type === 'trial'
+      ? 'Lớp ngoài / Học thử'
+      : session.class_type === 'one_on_one'
+        ? 'Kèm 1-1'
+        : 'Lớp nhóm';
+  const prefix = session.class_type === 'trial' ? '[Học thử] ' : session.is_makeup ? '[Dạy bù] ' : '';
+  const summary = `${prefix}${session.class_name}`;
+  const detailsParts = [`Hình thức: ${typeLabel}`];
   if (session.topic) detailsParts.push(`Nội dung bài dạy: ${session.topic}`);
   if (session.note) detailsParts.push(`Ghi chú: ${session.note}`);
 
@@ -105,10 +110,11 @@ async function buildIcsFeed({ classId = null } = {}) {
   for (const s of sessions) {
     const dtStart = formatIcsLocalDateTime(s.session_date, s.start_time);
     const dtEnd = formatIcsLocalDateTime(s.session_date, s.end_time);
-    const title = `${s.is_makeup ? '[Dạy bù] ' : ''}${s.class_name}`;
+    const prefix = s.class_type === 'trial' ? '[Học thử] ' : s.is_makeup ? '[Dạy bù] ' : '';
+    const title = `${prefix}${s.class_name}`;
 
     const descLines = [
-      `Hình thức: ${s.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp nhóm'}`
+      `Hình thức: ${s.class_type === 'trial' ? 'Lớp ngoài / Học thử' : s.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp nhóm'}`
     ];
     if (s.topic) descLines.push(`Nội dung: ${s.topic}`);
     if (s.note) descLines.push(`Ghi chú: ${s.note}`);

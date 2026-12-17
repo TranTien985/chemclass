@@ -6,9 +6,11 @@
     <a href="<%= googleCalendarUrl %>" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-success">
       <i class="bi bi-google me-1"></i> Thêm vào Google Calendar
     </a>
-    <a href="/classes/<%= session.class_id %>" class="btn btn-sm btn-outline-secondary">
-      <i class="bi bi-journal-bookmark me-1"></i> Xem lớp <%= session.class_name %>
-    </a>
+    <% if (session.class_id) { %>
+      <a href="/classes/<%= session.class_id %>" class="btn btn-sm btn-outline-secondary">
+        <i class="bi bi-journal-bookmark me-1"></i> Xem lớp <%= session.class_name %>
+      </a>
+    <% } %>
   </div>
 </div>
 
@@ -42,9 +44,15 @@
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3 pb-3 border-bottom">
         <div>
           <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="badge <%= session.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
-              <%= session.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp Nhóm' %>
-            </span>
+            <% if (session.class_type === 'trial') { %>
+              <span class="badge bg-success-subtle text-success border border-success-subtle">
+                Lớp ngoài / Học thử
+              </span>
+            <% } else { %>
+              <span class="badge <%= session.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+                <%= session.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Lớp Nhóm' %>
+              </span>
+            <% } %>
             <% if (session.is_makeup) { %>
               <span class="badge bg-primary-subtle text-primary">Dạy bù</span>
             <% } %>
@@ -96,9 +104,16 @@
           </p>
 
           <% if (roster.length === 0) { %>
-            <div class="alert alert-light border small">
-              Lớp chưa có học sinh nào đang theo học. Hãy vào <a href="/classes/<%= session.class_id %>">chi tiết lớp</a> để thêm học sinh.
-            </div>
+            <% if (!session.class_id) { %>
+              <div class="alert alert-success border-success-subtle small">
+                <i class="bi bi-stars me-1"></i>
+                Đây là <strong>buổi dạy lẻ / học thử</strong> (không thuộc lớp học cố định). Bạn có thể ghi nhận nội dung bài dạy, nhận xét năng lực học sinh học thử và bấm nút bên dưới để chốt hoàn thành buổi dạy.
+              </div>
+            <% } else { %>
+              <div class="alert alert-light border small">
+                Lớp chưa có học sinh nào đang theo học. Hãy vào <a href="/classes/<%= session.class_id %>">chi tiết lớp</a> để thêm học sinh.
+              </div>
+            <% } %>
           <% } else { %>
             <div class="table-responsive mb-4">
               <table class="table align-middle mb-0">
@@ -191,9 +206,20 @@
   <!-- Cột phải: Điều chỉnh lịch / Báo nghỉ -->
   <div class="col-lg-4">
     <div class="card-clean p-4 mb-4">
-      <h3 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i>Đổi ngày / giờ buổi học</h3>
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i><%= !session.class_id ? 'Cập nhật buổi học thử / lẻ' : 'Đổi ngày / giờ buổi học' %></h3>
       <form action="/schedule/sessions/<%= session.id %>/update" method="POST">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+
+        <% if (!session.class_id) { %>
+          <div class="mb-2">
+            <label class="form-label small fw-semibold">Tên buổi học thử / lớp ngoài</label>
+            <input type="text" name="custom_title" class="form-control form-control-sm" value="<%= session.class_name %>" required>
+          </div>
+          <div class="mb-3">
+            <label class="form-label small fw-semibold">Địa điểm / Hình thức</label>
+            <input type="text" name="location" class="form-control form-control-sm" value="<%= session.location || '' %>" placeholder="VD: Online / Nhà HS">
+          </div>
+        <% } %>
 
         <div class="mb-3">
           <label class="form-label small fw-semibold">Ngày dạy</label>
@@ -235,7 +261,7 @@
       <div class="card-clean p-4">
         <h3 class="h6 fw-bold text-muted mb-2">Xoá buổi học</h3>
         <p class="text-muted small mb-3">Xoá hẳn buổi chưa điểm danh khỏi lịch.</p>
-        <form action="/schedule/sessions/<%= session.id %>/delete" method="POST" onsubmit="return confirm('Bạn chắc chắn muốn xoá buổi học này khỏi lịch?')">
+        <form id="delete-session-form" action="/schedule/sessions/<%= session.id %>/delete" method="POST">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>">
           <button type="submit" class="btn btn-sm btn-outline-secondary w-100">
             <i class="bi bi-trash me-1"></i> Xoá buổi này
@@ -282,7 +308,25 @@
         document.querySelectorAll('.present-radio').forEach(function (el) {
           el.checked = true;
         });
-        syncAttendanceUI();
+        const delForm = document.getElementById('delete-session-form');
+    if (delForm) {
+      delForm.addEventListener('submit', function (e) {
+        if (!confirm('Bạn chắc chắn muốn xoá buổi học này khỏi lịch?')) {
+          e.preventDefault();
+        }
+      });
+    }
+
+    syncAttendanceUI();
+      });
+    }
+
+    const delForm = document.getElementById('delete-session-form');
+    if (delForm) {
+      delForm.addEventListener('submit', function (e) {
+        if (!confirm('Bạn chắc chắn muốn xoá buổi học này khỏi lịch?')) {
+          e.preventDefault();
+        }
       });
     }
 

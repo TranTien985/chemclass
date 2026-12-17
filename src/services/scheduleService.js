@@ -175,8 +175,8 @@ async function findSessionConflicts({ sessionDate, startTime, endTime, excludeSe
 
   return docs.map((s) => ({
     id: String(s._id),
-    class_id: s.class_id?._id ? String(s.class_id._id) : String(s.class_id),
-    class_name: s.class_id?.name || '',
+    class_id: s.class_id?._id ? String(s.class_id._id) : s.class_id ? String(s.class_id) : null,
+    class_name: s.class_id?.name || s.custom_title || 'Lớp ngoài / Học thử',
     session_date: s.session_date,
     start_time: s.start_time,
     end_time: s.end_time,
@@ -364,10 +364,13 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
 }
 
 /**
- * Tạo một buổi dạy lẻ hoặc buổi dạy bù
+ * Tạo một buổi dạy lẻ, buổi dạy bù hoặc buổi lớp ngoài / học thử (không cần tạo Lớp học trước)
  */
 async function createSession({
   classId,
+  isTrial = false,
+  customTitle = '',
+  location = '',
   sessionDate,
   startTime,
   endTime,
@@ -377,13 +380,28 @@ async function createSession({
   note = '',
   allowConflict = false
 }) {
-  if (!db.isValidId(classId)) {
-    throw new BusinessError('Không tìm thấy lớp học.', 'CLASS_NOT_FOUND');
+  const adhocMode = Boolean(isTrial) || !classId || String(classId).trim() === '' || String(classId) === 'trial';
+  let cls = null;
+  let cleanCustomTitle = String(customTitle || '').trim();
+  let cleanLocation = String(location || '').trim();
+
+  if (adhocMode) {
+    if (!cleanCustomTitle) {
+      throw new BusinessError(
+        'Vui lòng nhập tên buổi học thử / lớp ngoài (VD: Học thử Hoá 10 — Em Nam).',
+        'INVALID_CUSTOM_TITLE'
+      );
+    }
+  } else {
+    if (!db.isValidId(classId)) {
+      throw new BusinessError('Không tìm thấy lớp học.', 'CLASS_NOT_FOUND');
+    }
+    cls = await Class.findById(classId).lean();
+    if (!cls) {
+      throw new BusinessError('Không tìm thấy lớp học.', 'CLASS_NOT_FOUND');
+    }
   }
-  const cls = await Class.findById(classId).lean();
-  if (!cls) {
-    throw new BusinessError('Không tìm thấy lớp học.', 'CLASS_NOT_FOUND');
-  }
+
   if (!isValidISODate(sessionDate)) {
     throw new BusinessError('Ngày dạy không hợp lệ.', 'INVALID_DATE');
   }
@@ -391,12 +409,15 @@ async function createSession({
     throw new BusinessError('Giờ kết thúc phải lớn hơn giờ bắt đầu.', 'INVALID_TIME');
   }
 
-  await assertClassMonthUnlocked(classId, sessionDate);
+  if (cls) {
+    await assertClassMonthUnlocked(classId, sessionDate);
+  }
 
+  const defaultFee = cls ? cls.fee_per_session : 0;
   const fee =
     feeSnapshot !== null && feeSnapshot !== undefined && String(feeSnapshot).trim() !== ''
       ? Number(String(feeSnapshot).replace(/[.,\s]/g, ''))
-      : cls.fee_per_session;
+      : defaultFee;
 
   if (!Number.isInteger(fee) || fee < 0) {
     throw new BusinessError('Đơn giá buổi học không hợp lệ.', 'INVALID_FEE');
@@ -412,13 +433,16 @@ async function createSession({
   }
 
   const created = await Session.create({
-    class_id: cls._id,
+    class_id: cls ? cls._id : null,
+    is_trial: adhocMode ? 1 : 0,
+    custom_title: adhocMode ? cleanCustomTitle : '',
+    location: adhocMode ? cleanLocation : '',
     session_date: sessionDate,
     start_time: startTime,
     end_time: endTime,
     fee_snapshot: fee,
     status: 'planned',
-    is_makeup: isMakeup ? 1 : 0,
+    is_makeup: !adhocMode && isMakeup ? 1 : 0,
     topic: String(topic || '').trim(),
     note: String(note || '').trim()
   });
@@ -434,7 +458,7 @@ async function createSession({
  */
 async function updateSession(
   sessionId,
-  { sessionDate, startTime, endTime, isMakeup, feeSnapshot, topic, note, allowConflict = false }
+  { sessionDate, startTime, endTime, isMakeup, feeSnapshot, customTitle, location, topic, note, allowConflict = false }
 ) {
   if (!db.isValidId(sessionId)) {
     throw new BusinessError('Không tìm thấy buổi học.', 'SESSION_NOT_FOUND');
@@ -489,13 +513,19 @@ async function updateSession(
   existing.start_time = nextStart;
   existing.end_time = nextEnd;
   existing.fee_snapshot = nextFee;
-  if (isMakeup !== undefined) existing.is_makeup = isMakeup ? 1 : 0;
+  if (isMakeup !== undefined && existing.class_id) existing.is_makeup = isMakeup ? 1 : 0;
+  if (!existing.class_id && customTitle !== undefined && String(customTitle).trim() !== '') {
+    existing.custom_title = String(customTitle).trim();
+  }
+  if (!existing.class_id && location !== undefined) {
+    existing.location = String(location).trim();
+  }
   if (topic !== undefined) existing.topic = String(topic).trim();
   if (note !== undefined) existing.note = String(note).trim();
 
   await existing.save();
   const obj = existing.toObject();
-  return { ...obj, id: String(obj._id), class_id: String(obj.class_id) };
+  return { ...obj, id: String(obj._id), class_id: obj.class_id ? String(obj.class_id) : null };
 }
 
 /**
@@ -590,7 +620,9 @@ async function getSessionsInRange({ fromDate, toDate, classId = null, includeCan
     session_date: { $gte: fromDate, $lte: toDate }
   };
 
-  if (classId) {
+  if (classId === 'trial') {
+    query.class_id = null;
+  } else if (classId) {
     if (!db.isValidId(classId)) return [];
     query.class_id = classId;
   }
@@ -607,16 +639,22 @@ async function getSessionsInRange({ fromDate, toDate, classId = null, includeCan
 
   const sessionIds = sessions.map((s) => s._id);
   const classIds = Array.from(
-    new Set(sessions.map((s) => String(s.class_id?._id || s.class_id)))
+    new Set(
+      sessions
+        .map((s) => (s.class_id ? String(s.class_id._id || s.class_id) : ''))
+        .filter((cid) => db.isValidId(cid))
+    )
   );
 
   const [attendances, activeEnrollments, allActiveInDates] = await Promise.all([
     Attendance.find({ session_id: { $in: sessionIds } })
       .select('session_id status')
       .lean(),
-    Enrollment.find({ class_id: { $in: classIds }, status: 'active' })
-      .select('class_id')
-      .lean(),
+    classIds.length > 0
+      ? Enrollment.find({ class_id: { $in: classIds }, status: 'active' })
+          .select('class_id')
+          .lean()
+      : Promise.resolve([]),
     classId
       ? Session.find({
           session_date: { $gte: fromDate, $lte: toDate },
@@ -644,19 +682,21 @@ async function getSessionsInRange({ fromDate, toDate, classId = null, includeCan
 
   const rows = sessions.map((s) => {
     const sid = String(s._id);
-    const cid = s.class_id?._id ? String(s.class_id._id) : String(s.class_id);
+    const hasClass = Boolean(s.class_id && s.class_id._id);
+    const cid = hasClass ? String(s.class_id._id) : null;
     const counts = attCountMap.get(sid) || { present: 0, absent: 0 };
     return {
       ...s,
       id: sid,
+      is_trial: !hasClass || Boolean(s.is_trial),
       class_id: cid,
-      class_name: s.class_id?.name || '',
-      class_type: s.class_id?.class_type || 'group',
-      grade: s.class_id?.grade || '',
-      location: s.class_id?.location || '',
+      class_name: hasClass ? s.class_id.name : s.custom_title || 'Lớp ngoài / Học thử',
+      class_type: hasClass ? s.class_id.class_type || 'group' : 'trial',
+      grade: hasClass ? s.class_id.grade || '' : '',
+      location: hasClass ? s.class_id.location || '' : s.location || '',
       present_count: counts.present,
       absent_count: counts.absent,
-      active_enrolled_count: enrolledCountMap.get(cid) || 0
+      active_enrolled_count: cid ? enrolledCountMap.get(cid) || 0 : 0
     };
   });
 
@@ -701,25 +741,26 @@ async function getSessionDetailWithRoster(sessionId) {
     .populate('class_id', 'name class_type grade location fee_per_session')
     .lean();
 
-  if (!sessionDoc || !sessionDoc.class_id) return null;
+  if (!sessionDoc) return null;
 
-  const classObj = sessionDoc.class_id;
-  const classIdStr = String(classObj._id);
+  const classObj = sessionDoc.class_id && sessionDoc.class_id._id ? sessionDoc.class_id : null;
+  const classIdStr = classObj ? String(classObj._id) : null;
   const sidStr = String(sessionDoc._id);
 
   const session = {
     ...sessionDoc,
     id: sidStr,
+    is_trial: !classObj || Boolean(sessionDoc.is_trial),
     class_id: classIdStr,
-    class_name: classObj.name,
-    class_type: classObj.class_type,
-    grade: classObj.grade,
-    location: classObj.location,
-    current_class_fee: classObj.fee_per_session
+    class_name: classObj ? classObj.name : sessionDoc.custom_title || 'Lớp ngoài / Học thử',
+    class_type: classObj ? classObj.class_type : 'trial',
+    grade: classObj ? classObj.grade : '',
+    location: classObj ? classObj.location : sessionDoc.location || '',
+    current_class_fee: classObj ? classObj.fee_per_session : sessionDoc.fee_snapshot
   };
 
   const [enrollments, attendances] = await Promise.all([
-    Enrollment.find({ class_id: classIdStr }).lean(),
+    classIdStr ? Enrollment.find({ class_id: classIdStr }).lean() : Promise.resolve([]),
     Attendance.find({ session_id: sidStr }).lean()
   ]);
 

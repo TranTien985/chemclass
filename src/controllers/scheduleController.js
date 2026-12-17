@@ -15,7 +15,13 @@ async function buildCalendarFeedUrl(req) {
 
 async function getSchedule(req, res) {
   const view = req.query.view === 'month' ? 'month' : 'week';
-  const classId = db.isValidId(req.query.classId) ? String(req.query.classId).trim() : null;
+  const rawClassParam = String(req.query.classId || '').trim();
+  const classId =
+    rawClassParam === 'trial'
+      ? 'trial'
+      : db.isValidId(rawClassParam)
+        ? rawClassParam
+        : null;
 
   const [activeClassDocs, weeklyConflicts, calendarFeedUrl] = await Promise.all([
     Class.find({ status: 'active' }).select('name class_type fee_per_session').lean(),
@@ -145,18 +151,31 @@ async function postGenerateSessions(req, res) {
 
 async function postCreateSession(req, res) {
   const redirectBack = String(req.body.redirect_to || '/schedule');
+  const isTrialMode =
+    req.body.session_mode === 'trial' ||
+    req.body.class_id === 'trial' ||
+    !String(req.body.class_id || '').trim();
   try {
     const resCreate = await scheduleService.createSession({
-      classId: req.body.class_id,
+      classId: isTrialMode ? null : req.body.class_id,
+      isTrial: isTrialMode,
+      customTitle: req.body.custom_title,
+      location: req.body.location,
+      feeSnapshot: req.body.fee_snapshot,
       sessionDate: String(req.body.session_date || '').trim(),
       startTime: String(req.body.start_time || '').trim(),
       endTime: String(req.body.end_time || '').trim(),
-      isMakeup: req.body.is_makeup === '1' || req.body.is_makeup === 'on',
+      isMakeup: !isTrialMode && (req.body.is_makeup === '1' || req.body.is_makeup === 'on'),
       topic: req.body.topic,
       note: req.body.note,
       allowConflict: req.body.allow_conflict === '1' || req.body.allow_conflict === 'on'
     });
-    req.flash('success', 'Đã thêm buổi học mới vào lịch.');
+    req.flash(
+      'success',
+      isTrialMode
+        ? 'Đã thêm buổi học thử / lớp ngoài vào lịch.'
+        : 'Đã thêm buổi học mới vào lịch.'
+    );
     return res.redirect(`/schedule/sessions/${resCreate.sessionId}`);
   } catch (err) {
     req.flash('error', err.message || 'Không thể tạo buổi học.');
@@ -218,7 +237,9 @@ async function postQuickSessionStatus(req, res) {
       await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
       req.flash(
         'success',
-        `Đã điểm danh Dạy buổi "${detail.session.class_name}" (${result.presentCount} có mặt).`
+        detail.session.is_trial && detail.roster.length === 0
+          ? `Đã đánh dấu hoàn thành buổi "${detail.session.class_name}".`
+          : `Đã điểm danh Dạy buổi "${detail.session.class_name}" (${result.presentCount} có mặt).`
       );
     } else {
       req.flash('error', 'Thao tác không hợp lệ.');
@@ -256,14 +277,16 @@ async function postSaveAttendance(req, res) {
       records
     });
     const sessRow = db.isValidId(id)
-      ? await Session.findById(id).select('session_date').lean()
+      ? await Session.findById(id).select('session_date class_id is_trial').lean()
       : null;
     if (sessRow && sessRow.session_date) {
       await tuitionService.summarizeMonth(sessRow.session_date.slice(0, 7));
     }
     req.flash(
       'success',
-      `Đã lưu điểm danh: ${result.presentCount} có mặt, ${result.absentCount} vắng (không tính tiền).`
+      (!sessRow?.class_id || sessRow?.is_trial) && records.length === 0
+        ? 'Đã lưu nội dung & chốt hoàn thành buổi học thử / lớp ngoài.'
+        : `Đã lưu điểm danh: ${result.presentCount} có mặt, ${result.absentCount} vắng (không tính tiền).`
     );
   } catch (err) {
     req.flash('error', err.message || 'Không thể lưu điểm danh.');
@@ -281,9 +304,11 @@ async function postUpdateSession(req, res) {
       endTime: String(req.body.end_time || '').trim(),
       isMakeup: req.body.is_makeup === '1' || req.body.is_makeup === 'on',
       feeSnapshot: req.body.fee_snapshot,
+      customTitle: req.body.custom_title,
+      location: req.body.location,
       allowConflict: req.body.allow_conflict === '1' || req.body.allow_conflict === 'on'
     });
-    req.flash('success', 'Đã cập nhật thời gian / đơn giá buổi học.');
+    req.flash('success', 'Đã cập nhật thông tin buổi học.');
   } catch (err) {
     req.flash('error', err.message || 'Không thể cập nhật buổi học.');
   }

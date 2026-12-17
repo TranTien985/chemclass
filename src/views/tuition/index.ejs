@@ -230,6 +230,9 @@
                     data-generated-msg="<%= inv.generated_zalo_message %>"
                     data-has-custom="<%= inv.has_custom_zalo ? '1' : '0' %>"
                     data-public-url="<%= inv.public_url %>"
+                    data-qr-url="<%= inv.qr_url || '' %>"
+                    data-amount-display="<%= formatVND(inv.remaining_amount) %>"
+                    data-bank-display="<%= inv.bank_display || '' %>"
                     title="<%= inv.zalo_sent_at ? 'Đã gửi lúc ' + inv.zalo_sent_at + ' — Bấm để xem hoặc gửi lại' : 'Mở form tin nhắn & gửi qua Zalo' %>"
                   >
                     <i class="bi <%= inv.zalo_sent_at ? 'bi-check2' : 'bi-send-fill' %> me-1"></i>
@@ -385,13 +388,18 @@
 
             <textarea id="zalo-message-box" class="form-control flex-grow-1 mb-2" rows="10" style="font-size: 0.92rem;"></textarea>
 
-            <div class="small text-muted">
-              Link phiếu riêng của học sinh: <a id="zalo-public-link" href="#" target="_blank" rel="noopener noreferrer"></a>
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+              <div class="text-truncate">
+                Link phiếu riêng: <a id="zalo-public-link" href="#" target="_blank" rel="noopener noreferrer" class="fw-medium"></a>
+              </div>
+              <a id="zalo-open-receipt-card-link" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-0 px-2 small flex-shrink-0">
+                <i class="bi bi-image me-1"></i>Mở Phiếu & Tải ảnh phiếu
+              </a>
             </div>
           </div>
 
-          <!-- Cột phải: Hiển thị trực quan bong bóng chat Zalo -->
-          <div class="col-lg-6">
+          <!-- Cột phải: Hiển thị trực quan bong bóng chat Zalo + thẻ mã QR gửi kèm -->
+          <div class="col-lg-6 d-flex flex-column">
             <div class="small fw-semibold mb-2">2. Xem trước hiển thị thực tế khi gửi trên Zalo:</div>
             <div class="zalo-preview-frame">
               <div class="zalo-preview-header">
@@ -412,6 +420,37 @@
                 <i class="bi bi-send-fill text-primary"></i>
               </div>
             </div>
+
+            <!-- Hộp VietQR gửi kèm ngay trong Zalo Modal -->
+            <div id="zalo-qr-attach-card" class="border rounded-3 p-2 px-3 mt-2 bg-light d-none">
+              <div class="d-flex align-items-center gap-3">
+                <img
+                  id="zalo-qr-preview-img"
+                  src=""
+                  alt="VietQR học phí"
+                  crossorigin="anonymous"
+                  class="rounded-2 border bg-white p-1 flex-shrink-0"
+                  style="width: 74px; height: 74px; object-fit: contain;"
+                >
+                <div class="flex-grow-1 min-w-0">
+                  <div class="fw-bold small text-dark">
+                    <i class="bi bi-qr-code-scan text-primary me-1"></i>Mã QR gửi kèm trên Zalo (<span id="zalo-qr-amount" class="text-danger"></span>)
+                  </div>
+                  <div class="text-muted mb-2" style="font-size: 0.76rem;" id="zalo-qr-hint">
+                    Sau khi dán lời nhắn, bấm <strong>Copy ảnh QR</strong> rồi <code>Ctrl + V</code> vào Zalo để phụ huynh quét 1 chạm.
+                  </div>
+                  <div class="d-flex flex-wrap gap-1">
+                    <button type="button" id="btn-copy-qr-img" class="btn btn-sm btn-outline-primary py-0 px-2 small">
+                      <i class="bi bi-clipboard-check me-1"></i>Copy ảnh QR
+                    </button>
+                    <button type="button" id="btn-download-qr-img" class="btn btn-sm btn-outline-secondary py-0 px-2 small">
+                      <i class="bi bi-download me-1"></i>Tải ảnh QR
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div id="zalo-copy-status" class="text-success small fw-semibold mt-2 d-none"></div>
           </div>
         </div>
@@ -491,6 +530,17 @@
     const openZaloLink = document.getElementById('btn-copy-and-open-zalo');
     const noPhoneWarn = document.getElementById('zalo-no-phone-warn');
     const pubLinkEl = document.getElementById('zalo-public-link');
+    const openReceiptCardEl = document.getElementById('zalo-open-receipt-card-link');
+    const qrAttachCard = document.getElementById('zalo-qr-attach-card');
+    const qrPreviewImg = document.getElementById('zalo-qr-preview-img');
+    const qrAmountEl = document.getElementById('zalo-qr-amount');
+    const copyQrBtn = document.getElementById('btn-copy-qr-img');
+    const downloadQrBtn = document.getElementById('btn-download-qr-img');
+    let currentQrUrl = '';
+    let currentStudentName = '';
+    if (qrPreviewImg && qrAttachCard) {
+      qrPreviewImg.addEventListener('error', () => qrAttachCard.classList.add('d-none'));
+    }
 
     function escapeHtml(str) {
       return String(str)
@@ -612,6 +662,18 @@
 
         pubLinkEl.href = btn.dataset.publicUrl;
         pubLinkEl.textContent = btn.dataset.publicUrl;
+        if (openReceiptCardEl) openReceiptCardEl.href = btn.dataset.publicUrl;
+
+        currentQrUrl = btn.dataset.qrUrl || '';
+        currentStudentName = btn.dataset.studentName || 'HocSinh';
+        if (currentQrUrl && qrAttachCard && qrPreviewImg) {
+          qrPreviewImg.src = currentQrUrl;
+          qrAmountEl.textContent = btn.dataset.amountDisplay || '';
+          qrAttachCard.classList.remove('d-none');
+        } else if (qrAttachCard) {
+          qrAttachCard.classList.add('d-none');
+          if (qrPreviewImg) qrPreviewImg.removeAttribute('src');
+        }
 
         const zaloUrl = btn.dataset.zaloUrl;
         if (zaloUrl) {
@@ -658,6 +720,60 @@
       await markZaloSent(currentZaloInvoiceId);
       showStatusMessage('Đã lưu & copy! Hãy dán (Ctrl+V) vào cửa sổ Zalo vừa mở.');
     });
+
+    async function fetchQrPngBlob(url) {
+      const resp = await fetch(url, { mode: 'cors' });
+      if (!resp.ok) throw new Error('Không tải được ảnh QR');
+      const blob = await resp.blob();
+      if (blob.type === 'image/png') return blob;
+      // Chuyển sang PNG chuẩn để ClipboardItem tương thích mọi trình duyệt
+      const bmp = await createImageBitmap(blob);
+      const canvas = document.createElement('canvas');
+      canvas.width = bmp.width;
+      canvas.height = bmp.height;
+      canvas.getContext('2d').drawImage(bmp, 0, 0);
+      return new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    }
+
+    if (copyQrBtn) {
+      copyQrBtn.addEventListener('click', async () => {
+        if (!currentQrUrl) return;
+        const origHtml = copyQrBtn.innerHTML;
+        copyQrBtn.disabled = true;
+        copyQrBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang copy...';
+        try {
+          const pngBlob = await fetchQrPngBlob(currentQrUrl);
+          await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
+          showStatusMessage('Đã copy ảnh mã QR! Hãy mở khung chat Zalo và nhấn Ctrl+V để gửi ảnh QR.');
+        } catch (_) {
+          window.open(currentQrUrl, '_blank', 'noopener');
+          showStatusMessage('Trình duyệt không cho copy trực tiếp — đã mở ảnh QR để bạn chuột phải Copy image.');
+        } finally {
+          copyQrBtn.disabled = false;
+          copyQrBtn.innerHTML = origHtml;
+        }
+      });
+    }
+
+    if (downloadQrBtn) {
+      downloadQrBtn.addEventListener('click', async () => {
+        if (!currentQrUrl) return;
+        try {
+          const pngBlob = await fetchQrPngBlob(currentQrUrl);
+          const objUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement('a');
+          a.href = objUrl;
+          a.download = `VietQR_${currentStudentName.replace(/\s+/g, '_')}_${monthKey}.png`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(objUrl), 2000);
+          showStatusMessage('Đã tải ảnh mã QR về máy!');
+        } catch (_) {
+          window.open(currentQrUrl, '_blank', 'noopener');
+        }
+      });
+    }
 
     // Modal Mẫu tin nhắn Zalo chung + Xem trước trực quan
     const modalTplBox = document.getElementById('modal-zalo-template');

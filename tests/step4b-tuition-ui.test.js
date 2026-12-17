@@ -171,12 +171,13 @@ test('1. Tổng kết học phí tháng qua web, đánh dấu gửi Zalo, thu ti
   assert.match(csvRes.headers['content-type'], /text\/csv/);
   assert.match(csvRes.body, /Lê Thảo Vy/);
 
-  // Phụ huynh mở link /p/:token KHÔNG có cookie đăng nhập vẫn xem được
+  // Phụ huynh mở link /p/:token KHÔNG có cookie đăng nhập vẫn xem được giao diện phiếu mới + nút Copy ảnh Phiếu
   const publicRes = await request('GET', `/p/${inv.share_token}`, null, { useAuthCookies: false });
   assert.equal(publicRes.status, 200);
   assert.match(publicRes.body, /Lê Thảo Vy/);
   assert.match(publicRes.body, /250\.000đ/);
   assert.match(publicRes.body, /Đã hoàn thành/);
+  assert.match(publicRes.body, /Copy ảnh Phiếu/);
 
   // Token sai trả về 404
   const badRes = await request('GET', '/p/khongtontai123', null, { useAuthCookies: false });

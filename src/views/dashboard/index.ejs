@@ -144,9 +144,15 @@
                     </a>
                   </td>
                   <td>
-                    <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
-                      <%= s.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Nhóm' %>
-                    </span>
+                    <% if (s.class_type === 'trial') { %>
+                      <span class="badge bg-success-subtle text-success border border-success-subtle">
+                        Học thử / Lẻ
+                      </span>
+                    <% } else { %>
+                      <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+                        <%= s.class_type === 'one_on_one' ? 'Kèm 1-1' : 'Nhóm' %>
+                      </span>
+                    <% } %>
                   </td>
                   <td>
                     <% if (s.status === 'completed') { %>

@@ -12,7 +12,7 @@
       <i class="bi bi-magic me-1"></i> Sinh lịch tự động
     </button>
     <button type="button" class="btn btn-chem" data-bs-toggle="modal" data-bs-target="#createSessionModal">
-      <i class="bi bi-plus-lg me-1"></i> Thêm buổi lẻ / Dạy bù
+      <i class="bi bi-plus-lg me-1"></i> Thêm buổi lẻ / Học thử
     </button>
   </div>
 </div>
@@ -61,15 +61,16 @@
     </div>
 
     <div class="col-md-4">
-      <form action="/schedule" method="GET" class="d-flex gap-2">
+      <form id="schedule-filter-form" action="/schedule" method="GET" class="d-flex gap-2">
         <input type="hidden" name="view" value="<%= view %>">
         <% if (view === 'week') { %>
           <input type="hidden" name="date" value="<%= weekRange.monday %>">
         <% } else { %>
           <input type="hidden" name="month" value="<%= monthRange.monthKey %>">
         <% } %>
-        <select name="classId" class="form-select form-select-sm" onchange="this.form.submit()">
-          <option value="">Tất cả các lớp (<%= activeClasses.length %>)</option>
+        <select id="schedule-class-filter" name="classId" class="form-select form-select-sm">
+          <option value="">Tất cả lịch dạy (<%= activeClasses.length %> lớp)</option>
+          <option value="trial" <%= String(selectedClassId || '') === 'trial' ? 'selected' : '' %>>★ Lớp ngoài / Học thử</option>
           <% activeClasses.forEach(c => { %>
             <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
           <% }) %>
@@ -149,15 +150,25 @@
                     </div>
 
                     <div class="d-flex flex-wrap gap-1 mt-1">
-                      <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
-                        <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
-                      </span>
+                      <% if (s.class_type === 'trial') { %>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
+                          Học thử / Lẻ
+                        </span>
+                      <% } else { %>
+                        <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
+                          <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
+                        </span>
+                      <% } %>
                       <% if (s.is_makeup) { %>
                         <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
                       <% } %>
                       <% if (s.status === 'completed') { %>
                         <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">
-                          <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
+                          <% if (s.class_type === 'trial' && (s.present_count + s.absent_count) === 0) { %>
+                            Đã dạy
+                          <% } else { %>
+                            <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
+                          <% } %>
                         </span>
                       <% } %>
                     </div>
@@ -241,9 +252,15 @@
                       <%= s.class_name %>
                     </a>
                     <div class="d-flex gap-1 mt-1">
-                      <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
-                        <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
-                      </span>
+                      <% if (s.class_type === 'trial') { %>
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
+                          Học thử / Lẻ
+                        </span>
+                      <% } else { %>
+                        <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
+                          <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
+                        </span>
+                      <% } %>
                       <% if (s.is_makeup) { %>
                         <span class="badge bg-primary-subtle text-primary">Dạy bù</span>
                       <% } %>
@@ -252,7 +269,11 @@
                   <td><%= formatVND(s.fee_snapshot) %></td>
                   <td>
                     <% if (s.status === 'completed') { %>
-                      <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt, <%= s.absent_count %> vắng)</span>
+                      <% if (s.class_type === 'trial' && (s.present_count + s.absent_count) === 0) { %>
+                        <span class="badge bg-success">Đã dạy (Buổi lẻ / Học thử)</span>
+                      <% } else { %>
+                        <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt, <%= s.absent_count %> vắng)</span>
+                      <% } %>
                     <% } else if (s.status === 'cancelled') { %>
                       <span class="badge bg-secondary">Đã huỷ / Nghỉ</span>
                     <% } else { %>
@@ -375,7 +396,7 @@
   </div>
 </div>
 
-<!-- Modal Thêm buổi lẻ / Dạy bù -->
+<!-- Modal Thêm buổi lẻ / Dạy bù / Học thử -->
 <div class="modal fade" id="createSessionModal" tabindex="-1" aria-hidden="true">
   <div class="modal-dialog">
     <form action="/schedule/sessions" method="POST" class="modal-content">
@@ -383,56 +404,122 @@
       <input type="hidden" name="redirect_to" value="/schedule?view=<%= view %><%= view === 'week' ? '&date=' + weekRange.monday : '&month=' + monthRange.monthKey %>">
 
       <div class="modal-header">
-        <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-success me-2"></i>Thêm buổi lẻ / Dạy bù</h5>
+        <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle text-success me-2"></i>Thêm buổi lẻ / Dạy bù / Học thử</h5>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
       </div>
       <div class="modal-body">
-        <% if (activeClasses.length === 0) { %>
-          <div class="alert alert-warning small">Bạn chưa có lớp học nào đang mở. Hãy tạo lớp trước.</div>
-        <% } else { %>
+        <% const defaultTrialMode = activeClasses.length === 0 || String(selectedClassId || '') === 'trial'; %>
+
+        <!-- Chọn loại buổi học -->
+        <div class="mb-3">
+          <label class="form-label fw-semibold small text-muted text-uppercase mb-2">Hình thức buổi dạy</label>
+          <div class="btn-group w-100" role="group">
+            <input
+              type="radio"
+              class="btn-check session-mode-radio"
+              name="session_mode"
+              id="modeExistingClass"
+              value="class"
+              <%= !defaultTrialMode ? 'checked' : '' %>
+              <%= activeClasses.length === 0 ? 'disabled' : '' %>
+            >
+            <label class="btn btn-outline-primary btn-sm py-2 fw-semibold" for="modeExistingClass">
+              <i class="bi bi-journal-bookmark me-1"></i> Lớp đang có (Dạy bù)
+            </label>
+
+            <input
+              type="radio"
+              class="btn-check session-mode-radio"
+              name="session_mode"
+              id="modeTrialAdhoc"
+              value="trial"
+              <%= defaultTrialMode ? 'checked' : '' %>
+            >
+            <label class="btn btn-outline-success btn-sm py-2 fw-semibold" for="modeTrialAdhoc">
+              <i class="bi bi-stars me-1"></i> Lớp ngoài / Học thử
+            </label>
+          </div>
+        </div>
+
+        <!-- Khối 1: Chọn từ lớp đang dạy -->
+        <div id="existing-class-fields" class="<%= defaultTrialMode ? 'd-none' : '' %>">
+          <% if (activeClasses.length > 0) { %>
+            <div class="mb-3">
+              <label class="form-label fw-semibold">Chọn lớp học</label>
+              <select id="modal-class-id-select" name="class_id" class="form-select">
+                <% activeClasses.forEach(c => { %>
+                  <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>>
+                    <%= c.name %> (<%= formatVND(c.fee_per_session) %>/buổi)
+                  </option>
+                <% }) %>
+              </select>
+            </div>
+          <% } %>
+        </div>
+
+        <!-- Khối 2: Lớp ngoài / Học thử (không cần tạo lớp trước) -->
+        <div id="trial-adhoc-fields" class="<%= defaultTrialMode ? '' : 'd-none' %>">
+          <div class="alert alert-success py-2 px-3 small mb-3">
+            <i class="bi bi-info-circle-fill me-1"></i>
+            Tạo nhanh ca dạy thử / kèm lẻ trực tiếp trên lịch mà <strong>không cần tạo Lớp học hay Hồ sơ học sinh</strong> trước.
+          </div>
           <div class="mb-3">
-            <label class="form-label fw-semibold">Chọn lớp học</label>
-            <select name="class_id" class="form-select" required>
-              <% activeClasses.forEach(c => { %>
-                <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>>
-                  <%= c.name %> (<%= formatVND(c.fee_per_session) %>/buổi)
-                </option>
-              <% }) %>
-            </select>
+            <label class="form-label fw-semibold">Tên buổi dạy / Học sinh học thử <span class="text-danger">*</span></label>
+            <input
+              type="text"
+              id="modal-custom-title-input"
+              name="custom_title"
+              class="form-control"
+              placeholder="VD: Học thử Hoá 10 — Em Minh Khôi"
+              <%= defaultTrialMode ? 'required' : '' %>
+            >
           </div>
-          <div class="row g-3 mb-3">
-            <div class="col-md-4">
-              <label class="form-label fw-semibold">Ngày dạy</label>
-              <input type="date" id="modal-session-date-input" name="session_date" class="form-control" value="<%= todayISO() %>" required>
+          <div class="row g-2 mb-3">
+            <div class="col-sm-6">
+              <label class="form-label fw-semibold small">Học phí buổi này (VNĐ)</label>
+              <input type="number" name="fee_snapshot" class="form-control" value="0" min="0" step="1000" placeholder="0 = miễn phí học thử">
+              <div class="form-text" style="font-size: 0.72rem;">Để 0 nếu dạy học thử miễn phí.</div>
             </div>
-            <div class="col-md-4">
-              <label class="form-label fw-semibold">Từ giờ</label>
-              <input type="time" name="start_time" class="form-control" value="18:00" required>
-            </div>
-            <div class="col-md-4">
-              <label class="form-label fw-semibold">Đến giờ</label>
-              <input type="time" name="end_time" class="form-control" value="19:30" required>
+            <div class="col-sm-6">
+              <label class="form-label fw-semibold small">Địa điểm / Hình thức</label>
+              <input type="text" name="location" class="form-control" placeholder="VD: Online Zoom / Nhà HS">
             </div>
           </div>
-          <div class="mb-3">
-            <label class="form-label fw-semibold">Nội dung dự kiến / Ghi chú</label>
-            <input type="text" name="topic" class="form-control" placeholder="VD: Dạy bù buổi nghỉ tuần trước">
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Ngày dạy</label>
+            <input type="date" id="modal-session-date-input" name="session_date" class="form-control" value="<%= todayISO() %>" required>
           </div>
-          <div class="form-check mb-2">
-            <input class="form-check-input" type="checkbox" name="is_makeup" value="1" id="chkMakeup">
-            <label class="form-check-label small" for="chkMakeup">Đánh dấu đây là buổi <strong>Dạy bù</strong></label>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Từ giờ</label>
+            <input type="time" name="start_time" class="form-control" value="18:00" required>
           </div>
-          <div class="form-check">
-            <input class="form-check-input" type="checkbox" name="allow_conflict" value="1" id="chkConflict">
-            <label class="form-check-label small text-muted" for="chkConflict">Vẫn tạo nếu bị trùng giờ với lớp khác</label>
+          <div class="col-md-4">
+            <label class="form-label fw-semibold">Đến giờ</label>
+            <input type="time" name="end_time" class="form-control" value="19:30" required>
           </div>
-        <% } %>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Nội dung dự kiến / Ghi chú (SĐT PH...)</label>
+          <input type="text" name="topic" class="form-control" placeholder="VD: Kiểm tra đầu vào Hoá 10 · SĐT mẹ: 0912...">
+        </div>
+
+        <div id="makeup-check-wrap" class="form-check mb-2 <%= defaultTrialMode ? 'd-none' : '' %>">
+          <input class="form-check-input" type="checkbox" name="is_makeup" value="1" id="chkMakeup">
+          <label class="form-check-label small" for="chkMakeup">Đánh dấu đây là buổi <strong>Dạy bù</strong></label>
+        </div>
+
+        <div class="form-check">
+          <input class="form-check-input" type="checkbox" name="allow_conflict" value="1" id="chkConflict">
+          <label class="form-check-label small text-muted" for="chkConflict">Vẫn tạo nếu bị trùng giờ với lớp khác</label>
+        </div>
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Đóng</button>
-        <% if (activeClasses.length > 0) { %>
-          <button type="submit" class="btn btn-chem">Thêm buổi học</button>
-        <% } %>
+        <button type="submit" class="btn btn-chem">Thêm vào lịch</button>
       </div>
     </form>
   </div>
@@ -441,6 +528,36 @@
 <script>
   (function () {
     document.addEventListener('DOMContentLoaded', function () {
+      const classFilterSel = document.getElementById('schedule-class-filter');
+      const filterForm = document.getElementById('schedule-filter-form');
+      if (classFilterSel && filterForm) {
+        classFilterSel.addEventListener('change', function () {
+          filterForm.submit();
+        });
+      }
+
+      const modeRadios = document.querySelectorAll('.session-mode-radio');
+      const existingFields = document.getElementById('existing-class-fields');
+      const trialFields = document.getElementById('trial-adhoc-fields');
+      const customTitleInput = document.getElementById('modal-custom-title-input');
+      const makeupWrap = document.getElementById('makeup-check-wrap');
+
+      function syncSessionModeUI() {
+        const checked = document.querySelector('.session-mode-radio:checked');
+        const isTrial = checked && checked.value === 'trial';
+        if (existingFields) existingFields.classList.toggle('d-none', isTrial);
+        if (trialFields) trialFields.classList.toggle('d-none', !isTrial);
+        if (makeupWrap) makeupWrap.classList.toggle('d-none', isTrial);
+        if (customTitleInput) {
+          if (isTrial) customTitleInput.setAttribute('required', 'required');
+          else customTitleInput.removeAttribute('required');
+        }
+      }
+      modeRadios.forEach(function (r) {
+        r.addEventListener('change', syncSessionModeUI);
+      });
+      syncSessionModeUI();
+
       const modalEl = document.getElementById('createSessionModal');
       const dateInput = document.getElementById('modal-session-date-input');
       if (!modalEl || !dateInput) return;

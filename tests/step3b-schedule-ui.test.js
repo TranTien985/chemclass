@@ -219,3 +219,57 @@ test('2. Tích nhanh Dạy / Nghỉ ngay trên ô lịch tuần và tự động
   const binhInv = await Invoice.findOne({ student_id: binh._id, month_key: '2026-12' }).lean();
   assert.equal(binhInv, null);
 });
+
+test('3. Thêm buổi lẻ / Lớp ngoài (Học thử) không cần tạo Lớp học trước, lọc riêng và tích nhanh Dạy / Nghỉ + đồng bộ .ics', async () => {
+  const schedPage = await request('GET', '/schedule?view=week&date=2026-12-14');
+  assert.equal(schedPage.status, 200);
+  const csrf = extractCsrf(schedPage.body);
+
+  // Tạo buổi học thử mà KHÔNG chọn class_id
+  const createTrialRes = await request('POST', '/schedule/sessions', {
+    _csrf: csrf,
+    session_mode: 'trial',
+    custom_title: 'Học thử Hoá 10 — Em Minh Khôi',
+    location: 'Online Zoom',
+    fee_snapshot: '0',
+    session_date: '2026-12-17',
+    start_time: '20:00',
+    end_time: '21:30',
+    topic: 'Kiểm tra đầu vào chương Nguyên tử'
+  });
+  assert.equal(createTrialRes.status, 302);
+  assert.match(createTrialRes.headers.location, /^\/schedule\/sessions\/[a-f0-9]{24}$/);
+
+  const trialSessionId = createTrialRes.headers.location.split('/').pop();
+
+  // Trang chi tiết buổi học thử hiển thị đúng tên, nhãn Lớp ngoài / Học thử và không có link lớp rỗng
+  const detailPage = await request('GET', `/schedule/sessions/${trialSessionId}`);
+  assert.equal(detailPage.status, 200);
+  assert.match(detailPage.body, /Học thử Hoá 10 — Em Minh Khôi/);
+  assert.match(detailPage.body, /Lớp ngoài \/ Học thử/);
+  assert.doesNotMatch(detailPage.body, /\/classes\/null/);
+
+  // Hiển thị trên lịch tuần và lọc riêng ?classId=trial
+  const filterTrialPage = await request('GET', '/schedule?view=week&date=2026-12-14&classId=trial');
+  assert.equal(filterTrialPage.status, 200);
+  assert.match(filterTrialPage.body, /Học thử Hoá 10 — Em Minh Khôi/);
+  assert.match(filterTrialPage.body, /Học thử \/ Lẻ/);
+
+  // Xuất file Google Calendar .ics có cả buổi học thử
+  const icsRes = await request('GET', '/schedule/export.ics');
+  assert.equal(icsRes.status, 200);
+  assert.match(icsRes.body, /\[Học thử\] Học thử Hoá 10 — Em Minh Khôi/);
+
+  // Tích nhanh "Dạy" trên buổi học thử -> completed ngon lành, không lỗi tổng kết học phí
+  const teachTrialRes = await request('POST', `/schedule/sessions/${trialSessionId}/quick-status`, {
+    _csrf: extractCsrf(filterTrialPage.body),
+    action: 'teach',
+    redirect_to: '/schedule?view=week&date=2026-12-14&classId=trial'
+  });
+  assert.equal(teachTrialRes.status, 302);
+
+  const savedTrial = await Session.findById(trialSessionId).lean();
+  assert.equal(savedTrial.status, 'completed');
+  assert.equal(savedTrial.class_id, null);
+  assert.equal(savedTrial.is_trial, 1);
+});

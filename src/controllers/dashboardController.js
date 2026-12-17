@@ -53,21 +53,25 @@ async function getDashboard(req, res) {
     ])
   ]);
 
-  const todaySessions = todaySessionDocs.map((s) => ({
-    ...s,
-    id: String(s._id),
-    class_id: s.class_id?._id ? String(s.class_id._id) : String(s.class_id),
-    class_name: s.class_id?.name || '',
-    class_type: s.class_id?.class_type || 'group',
-    location: s.class_id?.location || ''
-  }));
+  const todaySessions = todaySessionDocs.map((s) => {
+    const hasClass = Boolean(s.class_id && s.class_id._id);
+    return {
+      ...s,
+      id: String(s._id),
+      is_trial: !hasClass || Boolean(s.is_trial),
+      class_id: hasClass ? String(s.class_id._id) : null,
+      class_name: hasClass ? s.class_id.name : s.custom_title || 'Lớp ngoài / Học thử',
+      class_type: hasClass ? s.class_id.class_type || 'group' : 'trial',
+      location: hasClass ? s.class_id.location || '' : s.location || ''
+    };
+  });
 
   const overduePlannedSessions = overduePlannedDocs.map((s) => ({
     id: String(s._id),
     session_date: s.session_date,
     start_time: s.start_time,
     end_time: s.end_time,
-    class_name: s.class_id?.name || ''
+    class_name: s.class_id?.name || s.custom_title || 'Lớp ngoài / Học thử'
   }));
 
   let totalBilled = 0;
