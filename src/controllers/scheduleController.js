@@ -298,7 +298,11 @@ async function postSaveAttendance(req, res) {
 async function postUpdateSession(req, res) {
   const id = String(req.params.id || '').trim();
   try {
-    await scheduleService.updateSession(id, {
+    const beforeDoc = db.isValidId(id)
+      ? await Session.findById(id).select('session_date status').lean()
+      : null;
+
+    const updated = await scheduleService.updateSession(id, {
       sessionDate: String(req.body.session_date || '').trim(),
       startTime: String(req.body.start_time || '').trim(),
       endTime: String(req.body.end_time || '').trim(),
@@ -308,11 +312,63 @@ async function postUpdateSession(req, res) {
       location: req.body.location,
       allowConflict: req.body.allow_conflict === '1' || req.body.allow_conflict === 'on'
     });
-    req.flash('success', 'Đã cập nhật thông tin buổi học.');
+
+    if (beforeDoc?.status === 'completed' || updated.status === 'completed') {
+      const months = new Set();
+      if (beforeDoc?.session_date) months.add(beforeDoc.session_date.slice(0, 7));
+      if (updated.session_date) months.add(updated.session_date.slice(0, 7));
+      for (const mk of months) {
+        await tuitionService.summarizeMonth(mk);
+      }
+    }
+
+    req.flash('success', 'Đã cập nhật thông tin & học phí buổi học.');
   } catch (err) {
     req.flash('error', err.message || 'Không thể cập nhật buổi học.');
   }
   return res.redirect(`/schedule/sessions/${id}`);
+}
+
+async function postMoveSession(req, res) {
+  const id = String(req.params.id || '').trim();
+  const targetDate = String(req.body.session_date || '').trim();
+  const allowConflict =
+    req.body.allow_conflict === true ||
+    req.body.allow_conflict === '1' ||
+    req.body.allow_conflict === 'true';
+
+  try {
+    const beforeDoc = db.isValidId(id)
+      ? await Session.findById(id).select('session_date status').lean()
+      : null;
+
+    const updated = await scheduleService.updateSession(id, {
+      sessionDate: targetDate,
+      allowConflict
+    });
+
+    if (beforeDoc?.status === 'completed' || updated.status === 'completed') {
+      const months = new Set();
+      if (beforeDoc?.session_date) months.add(beforeDoc.session_date.slice(0, 7));
+      if (updated.session_date) months.add(updated.session_date.slice(0, 7));
+      for (const mk of months) {
+        await tuitionService.summarizeMonth(mk);
+      }
+    }
+
+    return res.json({
+      ok: true,
+      sessionId: updated.id,
+      sessionDate: updated.session_date
+    });
+  } catch (err) {
+    const status = err.code === 'SCHEDULE_CONFLICT' ? 409 : err.code === 'SESSION_NOT_FOUND' ? 404 : 400;
+    return res.status(status).json({
+      ok: false,
+      code: err.code || 'MOVE_ERROR',
+      message: err.message || 'Không thể chuyển ngày buổi học.'
+    });
+  }
 }
 
 async function postCancelSession(req, res) {
@@ -396,6 +452,7 @@ module.exports = {
   postQuickSessionStatus,
   postSaveAttendance,
   postUpdateSession,
+  postMoveSession,
   postCancelSession,
   postRestoreSession,
   postDeleteSession,

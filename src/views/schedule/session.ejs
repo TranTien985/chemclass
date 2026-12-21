@@ -206,7 +206,7 @@
   <!-- Cột phải: Điều chỉnh lịch / Báo nghỉ -->
   <div class="col-lg-4">
     <div class="card-clean p-4 mb-4">
-      <h3 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i><%= !session.class_id ? 'Cập nhật buổi học thử / lẻ' : 'Đổi ngày / giờ buổi học' %></h3>
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-clock-history text-primary me-2"></i><%= !session.class_id ? 'Cập nhật buổi học thử / lẻ' : 'Đổi ngày / giờ / học phí buổi học' %></h3>
       <form action="/schedule/sessions/<%= session.id %>/update" method="POST">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>">
 
@@ -235,11 +235,16 @@
             <input type="time" name="end_time" class="form-control form-control-sm" value="<%= session.end_time %>" required>
           </div>
         </div>
+        <div class="mb-3">
+          <label class="form-label small fw-semibold">Học phí buổi này (VNĐ)</label>
+          <input type="number" name="fee_snapshot" class="form-control form-control-sm" value="<%= session.fee_snapshot %>" min="0" step="1000" required>
+          <div class="form-text" style="font-size: 0.72rem;">Lưu riêng tiền buổi này mà không cần xác nhận điểm danh.</div>
+        </div>
         <div class="form-check mb-3">
           <input class="form-check-input" type="checkbox" name="allow_conflict" value="1" id="chkAllowUpdateConflict">
           <label class="form-check-label small text-muted" for="chkAllowUpdateConflict">Cho phép trùng giờ lớp khác</label>
         </div>
-        <button type="submit" class="btn btn-sm btn-outline-primary w-100">Cập nhật giờ học</button>
+        <button type="submit" class="btn btn-sm btn-outline-primary w-100">Cập nhật giờ & học phí</button>
       </form>
     </div>
 

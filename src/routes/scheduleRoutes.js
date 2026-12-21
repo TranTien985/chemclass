@@ -14,6 +14,7 @@ router.get('/sessions/:id', asyncHandler(scheduleController.getSessionDetail));
 router.post('/sessions/:id/quick-status', asyncHandler(scheduleController.postQuickSessionStatus));
 router.post('/sessions/:id/attendance', asyncHandler(scheduleController.postSaveAttendance));
 router.post('/sessions/:id/update', asyncHandler(scheduleController.postUpdateSession));
+router.post('/sessions/:id/move', asyncHandler(scheduleController.postMoveSession));
 router.post('/sessions/:id/cancel', asyncHandler(scheduleController.postCancelSession));
 router.post('/sessions/:id/restore', asyncHandler(scheduleController.postRestoreSession));
 router.post('/sessions/:id/delete', asyncHandler(scheduleController.postDeleteSession));

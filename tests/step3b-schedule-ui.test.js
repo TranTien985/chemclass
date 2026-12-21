@@ -273,3 +273,62 @@ test('3. Thêm buổi lẻ / Lớp ngoài (Học thử) không cần tạo Lớp
   assert.equal(savedTrial.class_id, null);
   assert.equal(savedTrial.is_trial, 1);
 });
+
+test('4. Tạo buổi bù giữ đúng học phí, sửa giá buổi không cần điểm danh, và kéo thả đổi ngày qua /move', async () => {
+  const cls = await Class.findOne({ status: 'active' }).lean();
+  assert.ok(cls);
+
+  const schedPage = await request('GET', '/schedule?view=week&date=2026-12-14');
+  const csrf = extractCsrf(schedPage.body);
+
+  // 1. Tạo buổi bù có nhập học phí riêng (180.000đ) -> lưu đúng 180.000đ & hiện trên lịch tuần
+  const makeupRes = await request('POST', '/schedule/sessions', {
+    _csrf: csrf,
+    session_mode: 'class',
+    class_id: String(cls._id),
+    fee_snapshot: '180000',
+    session_date: '2026-12-18',
+    start_time: '17:00',
+    end_time: '18:30',
+    is_makeup: '1',
+    topic: 'Dạy bù chương Nitơ'
+  });
+  assert.equal(makeupRes.status, 302);
+  const makeupId = makeupRes.headers.location.split('/').pop();
+
+  let sess = await Session.findById(makeupId).lean();
+  assert.equal(sess.fee_snapshot, 180000);
+  assert.equal(sess.status, 'planned');
+
+  const weekAfter = await request('GET', '/schedule?view=week&date=2026-12-14');
+  assert.match(weekAfter.body, /180\.000đ/);
+  assert.match(weekAfter.body, /draggable="true"/);
+
+  // 2. Sửa học phí buổi học sang 220.000đ qua /update -> KHÔNG ép chuyển sang đã điểm danh (vẫn planned)
+  const updRes = await request('POST', `/schedule/sessions/${makeupId}/update`, {
+    _csrf: extractCsrf(weekAfter.body),
+    session_date: '2026-12-18',
+    start_time: '17:00',
+    end_time: '18:30',
+    fee_snapshot: '220000'
+  });
+  assert.equal(updRes.status, 302);
+
+  sess = await Session.findById(makeupId).lean();
+  assert.equal(sess.fee_snapshot, 220000);
+  assert.equal(sess.status, 'planned');
+
+  // 3. Kéo thả chuyển buổi học từ 2026-12-18 sang 2026-12-19 qua POST /schedule/sessions/:id/move
+  const moveRes = await request('POST', `/schedule/sessions/${makeupId}/move`, {
+    _csrf: extractCsrf(weekAfter.body),
+    session_date: '2026-12-19'
+  });
+  assert.equal(moveRes.status, 200);
+  const movePayload = JSON.parse(moveRes.body);
+  assert.equal(movePayload.ok, true);
+  assert.equal(movePayload.sessionDate, '2026-12-19');
+
+  sess = await Session.findById(makeupId).lean();
+  assert.equal(sess.session_date, '2026-12-19');
+  assert.equal(sess.status, 'planned');
+});

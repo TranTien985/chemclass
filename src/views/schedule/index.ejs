@@ -1,8 +1,30 @@
+<style>
+  .session-tile[draggable="true"] {
+    cursor: grab;
+    transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+  }
+  .session-tile[draggable="true"]:active {
+    cursor: grabbing;
+  }
+  .session-tile.is-dragging {
+    opacity: 0.45;
+    transform: scale(0.97);
+  }
+  .day-dropzone {
+    transition: background-color 0.14s ease, box-shadow 0.14s ease;
+  }
+  .day-dropzone.is-drag-over {
+    background-color: rgba(2, 132, 199, 0.08) !important;
+    box-shadow: inset 0 0 0 2px #0284c7;
+    border-radius: 10px;
+  }
+</style>
+
 <!-- Thanh công cụ trên cùng -->
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
   <div>
     <h2 class="h5 fw-bold mb-1">Lịch dạy & Điểm danh</h2>
-    <div class="text-muted small">Sinh buổi học tự động từ lịch tuần, thêm buổi dạy bù và bấm vào từng buổi để điểm danh.</div>
+    <div class="text-muted small">Sinh buổi học tự động, thêm buổi lẻ / học thử, <strong>kéo thả buổi học sang ngày khác</strong> và bấm vào từng buổi để điểm danh.</div>
   </div>
   <div class="d-flex flex-wrap gap-2">
     <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#googleCalModal">
@@ -124,7 +146,7 @@
             </div>
           </div>
 
-          <div class="p-2 d-flex flex-column gap-2 flex-grow-1" style="min-height: 195px;">
+          <div class="p-2 d-flex flex-column gap-2 flex-grow-1 day-dropzone" data-day-date="<%= day.date %>" style="min-height: 195px;">
             <% if (daySessions.length === 0) { %>
               <div class="text-center text-muted small my-auto opacity-50">Trống</div>
             <% } else { %>
@@ -132,10 +154,17 @@
               <% daySessions.forEach(s => { %>
                 <div
                   class="session-tile <%= s.status === 'cancelled' ? 'is-cancelled' : s.status === 'completed' ? 'is-completed' : '' %> <%= s.has_conflict ? 'is-conflict' : '' %>"
+                  draggable="true"
+                  data-session-id="<%= s.id %>"
+                  data-session-date="<%= s.session_date %>"
+                  title="Kéo thả để chuyển buổi này sang ngày khác"
                 >
-                  <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block">
+                  <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block" draggable="false">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                      <span class="fw-bold small text-primary"><%= s.start_time %>–<%= s.end_time %></span>
+                      <span class="fw-bold small text-primary d-inline-flex align-items-center gap-1">
+                        <i class="bi bi-grip-vertical text-muted" style="font-size: 0.78rem;"></i>
+                        <%= s.start_time %>–<%= s.end_time %>
+                      </span>
                       <% if (s.has_conflict) { %>
                         <span class="badge bg-danger" title="Trùng giờ dạy!">Trùng</span>
                       <% } else if (s.status === 'completed') { %>
@@ -159,6 +188,9 @@
                           <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
                         </span>
                       <% } %>
+                      <span class="badge bg-light text-success border" style="font-size: 0.68rem;">
+                        <%= formatVND(s.fee_snapshot) %>
+                      </span>
                       <% if (s.is_makeup) { %>
                         <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
                       <% } %>
@@ -448,7 +480,11 @@
               <label class="form-label fw-semibold">Chọn lớp học</label>
               <select id="modal-class-id-select" name="class_id" class="form-select">
                 <% activeClasses.forEach(c => { %>
-                  <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>>
+                  <option
+                    value="<%= c.id %>"
+                    data-fee="<%= c.fee_per_session %>"
+                    <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>
+                  >
                     <%= c.name %> (<%= formatVND(c.fee_per_session) %>/buổi)
                   </option>
                 <% }) %>
@@ -474,16 +510,31 @@
               <%= defaultTrialMode ? 'required' : '' %>
             >
           </div>
-          <div class="row g-2 mb-3">
-            <div class="col-sm-6">
-              <label class="form-label fw-semibold small">Học phí buổi này (VNĐ)</label>
-              <input type="number" name="fee_snapshot" class="form-control" value="0" min="0" step="1000" placeholder="0 = miễn phí học thử">
-              <div class="form-text" style="font-size: 0.72rem;">Để 0 nếu dạy học thử miễn phí.</div>
-            </div>
-            <div class="col-sm-6">
-              <label class="form-label fw-semibold small">Địa điểm / Hình thức</label>
-              <input type="text" name="location" class="form-control" placeholder="VD: Online Zoom / Nhà HS">
-            </div>
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Địa điểm / Hình thức</label>
+            <input type="text" name="location" class="form-control" placeholder="VD: Online Zoom / Nhà HS">
+          </div>
+        </div>
+
+        <!-- Học phí buổi này (luôn hiển thị cho cả buổi lẻ/buổi bù lẫn buổi học thử) -->
+        <%
+          const initialSelectedClass = activeClasses.find(c => String(selectedClassId || '') === String(c.id)) || activeClasses[0];
+          const initialModalFee = defaultTrialMode ? 0 : (initialSelectedClass ? initialSelectedClass.fee_per_session : 0);
+        %>
+        <div class="mb-3">
+          <label class="form-label fw-semibold">Học phí buổi này (VNĐ)</label>
+          <input
+            type="number"
+            id="modal-fee-snapshot-input"
+            name="fee_snapshot"
+            class="form-control"
+            value="<%= initialModalFee %>"
+            min="0"
+            step="1000"
+            required
+          >
+          <div class="form-text" id="modal-fee-hint" style="font-size: 0.75rem;">
+            Tự điền theo đơn giá lớp (hoặc nhập 0 nếu dạy bù miễn phí / học thử). Bạn có thể sửa tuỳ ý.
           </div>
         </div>
 
@@ -539,10 +590,20 @@
       const modeRadios = document.querySelectorAll('.session-mode-radio');
       const existingFields = document.getElementById('existing-class-fields');
       const trialFields = document.getElementById('trial-adhoc-fields');
+      const classIdSelect = document.getElementById('modal-class-id-select');
+      const feeSnapshotInput = document.getElementById('modal-fee-snapshot-input');
       const customTitleInput = document.getElementById('modal-custom-title-input');
       const makeupWrap = document.getElementById('makeup-check-wrap');
 
-      function syncSessionModeUI() {
+      function fillFeeFromSelectedClass() {
+        if (!feeSnapshotInput || !classIdSelect) return;
+        const opt = classIdSelect.options[classIdSelect.selectedIndex];
+        if (opt && opt.dataset.fee !== undefined) {
+          feeSnapshotInput.value = opt.dataset.fee;
+        }
+      }
+
+      function syncSessionModeUI(updateFee = false) {
         const checked = document.querySelector('.session-mode-radio:checked');
         const isTrial = checked && checked.value === 'trial';
         if (existingFields) existingFields.classList.toggle('d-none', isTrial);
@@ -552,11 +613,87 @@
           if (isTrial) customTitleInput.setAttribute('required', 'required');
           else customTitleInput.removeAttribute('required');
         }
+        if (updateFee && feeSnapshotInput) {
+          if (isTrial) feeSnapshotInput.value = '0';
+          else fillFeeFromSelectedClass();
+        }
       }
       modeRadios.forEach(function (r) {
-        r.addEventListener('change', syncSessionModeUI);
+        r.addEventListener('change', function () { syncSessionModeUI(true); });
       });
-      syncSessionModeUI();
+      if (classIdSelect) {
+        classIdSelect.addEventListener('change', fillFeeFromSelectedClass);
+      }
+      syncSessionModeUI(false);
+
+      // Kéo thả buổi học từ ngày này sang ngày khác trên Lịch tuần
+      const csrfToken = '<%= csrfToken %>';
+      let draggedSessionId = null;
+      let draggedSourceDate = null;
+
+      async function moveSessionToDate(sessionId, targetDate, allowConflict = false) {
+        const res = await fetch(`/schedule/sessions/${sessionId}/move`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-CSRF-Token': csrfToken
+          },
+          body: JSON.stringify({ session_date: targetDate, allow_conflict: allowConflict })
+        });
+        const data = await res.json().catch(() => ({ ok: false, message: 'Lỗi kết nối máy chủ.' }));
+        if (res.status === 409 && data.code === 'SCHEDULE_CONFLICT' && !allowConflict) {
+          if (confirm(data.message + '\n\nBạn vẫn muốn chuyển buổi học sang ngày này không?')) {
+            return moveSessionToDate(sessionId, targetDate, true);
+          }
+          return false;
+        }
+        if (!res.ok || !data.ok) {
+          alert(data.message || 'Không thể chuyển ngày buổi học.');
+          return false;
+        }
+        window.location.reload();
+        return true;
+      }
+
+      document.querySelectorAll('.session-tile[draggable="true"]').forEach(function (tile) {
+        tile.addEventListener('dragstart', function (e) {
+          draggedSessionId = tile.dataset.sessionId;
+          draggedSourceDate = tile.dataset.sessionDate;
+          tile.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', draggedSessionId || '');
+          }
+        });
+        tile.addEventListener('dragend', function () {
+          tile.classList.remove('is-dragging');
+          document.querySelectorAll('.day-dropzone.is-drag-over').forEach(function (dz) {
+            dz.classList.remove('is-drag-over');
+          });
+        });
+      });
+
+      document.querySelectorAll('.day-dropzone').forEach(function (zone) {
+        zone.addEventListener('dragover', function (e) {
+          if (!draggedSessionId) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          zone.classList.add('is-drag-over');
+        });
+        zone.addEventListener('dragleave', function (e) {
+          if (!zone.contains(e.relatedTarget)) {
+            zone.classList.remove('is-drag-over');
+          }
+        });
+        zone.addEventListener('drop', function (e) {
+          e.preventDefault();
+          zone.classList.remove('is-drag-over');
+          const targetDate = zone.dataset.dayDate;
+          if (!draggedSessionId || !targetDate || targetDate === draggedSourceDate) return;
+          moveSessionToDate(draggedSessionId, targetDate, false);
+        });
+      });
 
       const modalEl = document.getElementById('createSessionModal');
       const dateInput = document.getElementById('modal-session-date-input');
