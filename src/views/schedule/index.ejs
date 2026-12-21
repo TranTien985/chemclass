@@ -131,9 +131,7 @@
               <div class="text-muted" style="font-size: 0.76rem;"><%= formatDate(day.date) %></div>
             </div>
             <div class="d-flex align-items-center gap-1">
-              <% if (daySessions.length > 0) { %>
-                <span class="badge bg-primary-subtle text-primary"><%= daySessions.length %></span>
-              <% } %>
+              <span class="badge bg-primary-subtle text-primary <%= daySessions.length > 0 ? '' : 'd-none' %>" data-day-count="<%= day.date %>"><%= daySessions.length %></span>
               <button
                 type="button"
                 class="btn btn-xs btn-light border py-0 px-1 quick-add-day-session"
@@ -148,7 +146,7 @@
 
           <div class="p-2 d-flex flex-column gap-2 flex-grow-1 day-dropzone" data-day-date="<%= day.date %>" style="min-height: 195px;">
             <% if (daySessions.length === 0) { %>
-              <div class="text-center text-muted small my-auto opacity-50">Trống</div>
+              <div class="text-center text-muted small my-auto opacity-50 day-empty-placeholder">Trống</div>
             <% } else { %>
               <% const currentScheduleUrl = `/schedule?view=week&date=${weekRange.monday}${selectedClassId ? '&classId=' + selectedClassId : ''}`; %>
               <% daySessions.forEach(s => { %>
@@ -157,6 +155,7 @@
                   draggable="true"
                   data-session-id="<%= s.id %>"
                   data-session-date="<%= s.session_date %>"
+                  data-start-time="<%= s.start_time %>"
                   title="Kéo thả để chuyển buổi này sang ngày khác"
                 >
                   <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block" draggable="false">
@@ -166,15 +165,17 @@
                         <%= s.start_time %>–<%= s.end_time %>
                       </span>
                       <% if (s.has_conflict) { %>
-                        <span class="badge bg-danger" title="Trùng giờ dạy!">Trùng</span>
+                        <span class="badge bg-danger tile-status-icon" title="Trùng giờ dạy!">Trùng</span>
                       <% } else if (s.status === 'completed') { %>
-                        <span class="badge bg-success"><i class="bi bi-check2"></i></span>
+                        <span class="badge bg-success tile-status-icon"><i class="bi bi-check2"></i></span>
                       <% } else if (s.status === 'cancelled') { %>
-                        <span class="badge bg-secondary">Nghỉ</span>
+                        <span class="badge bg-secondary tile-status-icon">Nghỉ</span>
+                      <% } else { %>
+                        <span class="badge d-none tile-status-icon"></span>
                       <% } %>
                     </div>
 
-                    <div class="fw-semibold small text-dark text-truncate <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
+                    <div class="fw-semibold small text-dark text-truncate tile-class-title <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
                       <%= s.class_name %>
                     </div>
 
@@ -206,8 +207,8 @@
                     </div>
                   </a>
 
-                  <!-- Nút chọn nhanh 2 trạng thái: Dạy học / Nghỉ -->
-                  <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="mt-2 pt-2 border-top d-flex gap-1 m-0">
+                  <!-- Nút chọn nhanh 2 trạng thái: Dạy học / Nghỉ (Optimistic 0ms) -->
+                  <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="mt-2 pt-2 border-top d-flex gap-1 m-0 quick-status-form" data-enrolled="<%= s.active_enrolled_count %>" data-is-trial="<%= s.class_type === 'trial' ? '1' : '0' %>">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="redirect_to" value="<%= currentScheduleUrl %>">
                     <button
@@ -626,44 +627,106 @@
       }
       syncSessionModeUI(false);
 
-      // Kéo thả buổi học từ ngày này sang ngày khác trên Lịch tuần
+      // Kéo thả buổi học tức thì (Optimistic UI — hiển thị ngay 0ms, tự lưu ngầm không reload trang)
       const csrfToken = '<%= csrfToken %>';
-      let draggedSessionId = null;
+      let draggedTile = null;
+      let draggedSourceZone = null;
       let draggedSourceDate = null;
 
-      async function moveSessionToDate(sessionId, targetDate, allowConflict = false) {
-        const res = await fetch(`/schedule/sessions/${sessionId}/move`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
-            'X-CSRF-Token': csrfToken
-          },
-          body: JSON.stringify({ session_date: targetDate, allow_conflict: allowConflict })
-        });
-        const data = await res.json().catch(() => ({ ok: false, message: 'Lỗi kết nối máy chủ.' }));
-        if (res.status === 409 && data.code === 'SCHEDULE_CONFLICT' && !allowConflict) {
-          if (confirm(data.message + '\n\nBạn vẫn muốn chuyển buổi học sang ngày này không?')) {
-            return moveSessionToDate(sessionId, targetDate, true);
+      function syncDayColumnChrome(zone) {
+        if (!zone) return;
+        const date = zone.dataset.dayDate;
+        const tiles = zone.querySelectorAll('.session-tile');
+        const emptyEl = zone.querySelector('.day-empty-placeholder');
+
+        if (tiles.length === 0) {
+          if (!emptyEl) {
+            const div = document.createElement('div');
+            div.className = 'text-center text-muted small my-auto opacity-50 day-empty-placeholder';
+            div.textContent = 'Trống';
+            zone.appendChild(div);
           }
+        } else if (emptyEl) {
+          emptyEl.remove();
+        }
+
+        const badge = document.querySelector(`[data-day-count="${date}"]`);
+        if (badge) {
+          badge.textContent = String(tiles.length);
+          badge.classList.toggle('d-none', tiles.length === 0);
+        }
+      }
+
+      function insertTileSorted(zone, tile) {
+        const emptyEl = zone.querySelector('.day-empty-placeholder');
+        if (emptyEl) emptyEl.remove();
+
+        const tileTime = tile.dataset.startTime || '00:00';
+        const existingTiles = Array.from(zone.querySelectorAll('.session-tile')).filter((el) => el !== tile);
+        const insertBeforeEl = existingTiles.find((el) => (el.dataset.startTime || '00:00') > tileTime);
+        if (insertBeforeEl) {
+          zone.insertBefore(tile, insertBeforeEl);
+        } else {
+          zone.appendChild(tile);
+        }
+      }
+
+      async function persistMoveInBackground(tile, sourceZone, sourceDate, targetZone, targetDate, allowConflict = false) {
+        const sessionId = tile.dataset.sessionId;
+        try {
+          const res = await fetch(`/schedule/sessions/${sessionId}/move`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-Token': csrfToken
+            },
+            body: JSON.stringify({ session_date: targetDate, allow_conflict: allowConflict })
+          });
+          const data = await res.json().catch(() => ({ ok: false, message: 'Lỗi kết nối máy chủ.' }));
+
+          if (res.status === 409 && data.code === 'SCHEDULE_CONFLICT' && !allowConflict) {
+            if (confirm(data.message + '\n\nBạn vẫn muốn chuyển buổi học sang ngày này không?')) {
+              return persistMoveInBackground(tile, sourceZone, sourceDate, targetZone, targetDate, true);
+            }
+            // Người dùng chọn Huỷ -> trả thẻ về ngày cũ ngay
+            tile.dataset.sessionDate = sourceDate;
+            insertTileSorted(sourceZone, tile);
+            syncDayColumnChrome(sourceZone);
+            syncDayColumnChrome(targetZone);
+            return false;
+          }
+
+          if (!res.ok || !data.ok) {
+            tile.dataset.sessionDate = sourceDate;
+            insertTileSorted(sourceZone, tile);
+            syncDayColumnChrome(sourceZone);
+            syncDayColumnChrome(targetZone);
+            alert(data.message || 'Không thể chuyển ngày buổi học.');
+            return false;
+          }
+
+          // Thành công! Không cần reload trang — giao diện đã cập nhật tức thì!
+          return true;
+        } catch (_) {
+          tile.dataset.sessionDate = sourceDate;
+          insertTileSorted(sourceZone, tile);
+          syncDayColumnChrome(sourceZone);
+          syncDayColumnChrome(targetZone);
+          alert('Mất kết nối máy chủ, đã hoàn tác về ngày cũ.');
           return false;
         }
-        if (!res.ok || !data.ok) {
-          alert(data.message || 'Không thể chuyển ngày buổi học.');
-          return false;
-        }
-        window.location.reload();
-        return true;
       }
 
       document.querySelectorAll('.session-tile[draggable="true"]').forEach(function (tile) {
         tile.addEventListener('dragstart', function (e) {
-          draggedSessionId = tile.dataset.sessionId;
+          draggedTile = tile;
+          draggedSourceZone = tile.closest('.day-dropzone');
           draggedSourceDate = tile.dataset.sessionDate;
           tile.classList.add('is-dragging');
           if (e.dataTransfer) {
             e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', draggedSessionId || '');
+            e.dataTransfer.setData('text/plain', tile.dataset.sessionId || '');
           }
         });
         tile.addEventListener('dragend', function () {
@@ -676,7 +739,7 @@
 
       document.querySelectorAll('.day-dropzone').forEach(function (zone) {
         zone.addEventListener('dragover', function (e) {
-          if (!draggedSessionId) return;
+          if (!draggedTile) return;
           e.preventDefault();
           if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
           zone.classList.add('is-drag-over');
@@ -690,8 +753,85 @@
           e.preventDefault();
           zone.classList.remove('is-drag-over');
           const targetDate = zone.dataset.dayDate;
-          if (!draggedSessionId || !targetDate || targetDate === draggedSourceDate) return;
-          moveSessionToDate(draggedSessionId, targetDate, false);
+          if (!draggedTile || !targetDate || targetDate === draggedSourceDate) return;
+
+          const tile = draggedTile;
+          const sourceZone = draggedSourceZone;
+          const sourceDate = draggedSourceDate;
+          draggedTile = null;
+
+          // 1. Di chuyển DOM ngay lập tức (0ms) đúng thứ tự giờ học
+          tile.dataset.sessionDate = targetDate;
+          insertTileSorted(zone, tile);
+          syncDayColumnChrome(sourceZone);
+          syncDayColumnChrome(zone);
+
+          // 2. Lưu ngầm lên server (tự hoàn tác nếu lỗi / trùng lịch bị huỷ)
+          persistMoveInBackground(tile, sourceZone, sourceDate, zone, targetDate, false);
+        });
+      });
+
+      // Nút tích nhanh "Dạy" / "Nghỉ" tức thì 0ms không cần reload trang
+      document.querySelectorAll('.quick-status-form').forEach(function (form) {
+        form.querySelectorAll('button[name="action"]').forEach(function (btn) {
+          btn.addEventListener('click', async function (e) {
+            e.preventDefault();
+            const action = btn.value;
+            const tile = form.closest('.session-tile');
+            if (!tile) return;
+
+            const teachBtn = form.querySelector('button[value="teach"]');
+            const cancelBtn = form.querySelector('button[value="cancel"]');
+            const statusIcon = tile.querySelector('.tile-status-icon');
+            const titleEl = tile.querySelector('.tile-class-title');
+            const prevTileClass = tile.className;
+            const prevIconHtml = statusIcon ? statusIcon.outerHTML : '';
+
+            // 1. Đổi giao diện ngay lập tức (0ms)
+            if (action === 'teach') {
+              tile.classList.remove('is-cancelled');
+              tile.classList.add('is-completed');
+              if (titleEl) titleEl.classList.remove('text-decoration-line-through');
+              if (teachBtn) teachBtn.classList.replace('btn-outline-success', 'btn-success');
+              if (cancelBtn) cancelBtn.classList.replace('btn-secondary', 'btn-outline-secondary');
+              if (statusIcon && !tile.classList.contains('is-conflict')) {
+                statusIcon.className = 'badge bg-success tile-status-icon';
+                statusIcon.innerHTML = '<i class="bi bi-check2"></i>';
+              }
+            } else if (action === 'cancel') {
+              tile.classList.remove('is-completed');
+              tile.classList.add('is-cancelled');
+              if (titleEl) titleEl.classList.add('text-decoration-line-through');
+              if (cancelBtn) cancelBtn.classList.replace('btn-outline-secondary', 'btn-secondary');
+              if (teachBtn) teachBtn.classList.replace('btn-success', 'btn-outline-success');
+              if (statusIcon && !tile.classList.contains('is-conflict')) {
+                statusIcon.className = 'badge bg-secondary tile-status-icon';
+                statusIcon.textContent = 'Nghỉ';
+              }
+            }
+
+            // 2. Lưu ngầm lên server
+            try {
+              const res = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Accept: 'application/json',
+                  'X-CSRF-Token': csrfToken
+                },
+                body: JSON.stringify({ action })
+              });
+              const data = await res.json().catch(() => ({ ok: false }));
+              if (!res.ok || !data.ok) {
+                throw new Error(data.message || 'Không thể cập nhật trạng thái buổi học.');
+              }
+            } catch (err) {
+              tile.className = prevTileClass;
+              if (statusIcon && prevIconHtml) statusIcon.outerHTML = prevIconHtml;
+              alert(err.message || 'Lỗi kết nối, vui lòng thử lại.');
+              window.location.reload();
+            }
+          });
         });
       });
 

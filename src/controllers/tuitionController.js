@@ -224,24 +224,48 @@ async function getPublicReceipt(req, res) {
   });
 }
 
+const qrBinaryCache = new Map();
+const QR_CACHE_TTL_MS = 30 * 60 * 1000;
+const QR_CACHE_MAX_ITEMS = 120;
+
 async function getPublicReceiptQr(req, res) {
   const data = await tuitionService.getPublicReceiptByToken(req.params.token);
   if (!data || !data.invoice || !data.invoice.qr_url) {
     return res.status(404).end();
   }
 
+  const qrUrl = data.invoice.qr_url;
+  const now = Date.now();
+  const cached = qrBinaryCache.get(qrUrl);
+  if (cached && now < cached.expiresAt) {
+    res.setHeader('Content-Type', cached.contentType);
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(cached.buffer);
+  }
+
   try {
-    const upstream = await fetch(data.invoice.qr_url);
+    const upstream = await fetch(qrUrl);
     if (!upstream.ok) {
-      return res.redirect(data.invoice.qr_url);
+      return res.redirect(qrUrl);
     }
     const contentType = upstream.headers.get('content-type') || 'image/svg+xml; charset=utf-8';
-    const arrayBuf = await upstream.arrayBuffer();
+    const buffer = Buffer.from(await upstream.arrayBuffer());
+
+    if (qrBinaryCache.size >= QR_CACHE_MAX_ITEMS) {
+      const oldestKey = qrBinaryCache.keys().next().value;
+      if (oldestKey !== undefined) qrBinaryCache.delete(oldestKey);
+    }
+    qrBinaryCache.set(qrUrl, {
+      buffer,
+      contentType,
+      expiresAt: now + QR_CACHE_TTL_MS
+    });
+
     res.setHeader('Content-Type', contentType);
     res.setHeader('Cache-Control', 'public, max-age=3600');
-    return res.send(Buffer.from(arrayBuf));
+    return res.send(buffer);
   } catch (_) {
-    return res.redirect(data.invoice.qr_url);
+    return res.redirect(qrUrl);
   }
 }
 

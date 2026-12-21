@@ -159,6 +159,7 @@ async function summarizeMonth(monthKey) {
   let skippedLockedCount = 0;
 
   const processedStudentIds = new Set();
+  const bulkOps = [];
 
   for (const [studentId, itemMap] of byStudent.entries()) {
     processedStudentIds.add(studentId);
@@ -189,40 +190,45 @@ async function summarizeMonth(monthKey) {
     }
 
     if (!existing) {
-      await Invoice.create({
-        student_id: studentId,
-        month_key: monthKey,
-        share_token: generateShareToken(),
-        total_sessions: totalSessions,
-        total_amount: totalAmount,
-        paid_amount: 0,
-        payment_status: 'unpaid',
-        is_locked: 0,
-        bank_snapshot: bankSnapshot,
-        items
+      bulkOps.push({
+        insertOne: {
+          document: {
+            student_id: studentId,
+            month_key: monthKey,
+            share_token: generateShareToken(),
+            total_sessions: totalSessions,
+            total_amount: totalAmount,
+            paid_amount: 0,
+            payment_status: 'unpaid',
+            is_locked: 0,
+            bank_snapshot: bankSnapshot,
+            items
+          }
+        }
       });
       createdCount++;
     } else {
       const nextStatus = computePaymentStatus(totalAmount, existing.paid_amount);
-      // Nếu tổng buổi hoặc tổng tiền thay đổi thì làm mới lại tin nhắn riêng cũ để không bị lệch số tiền
       const keepCustomMsg =
         existing.total_sessions === totalSessions && existing.total_amount === totalAmount
           ? existing.custom_zalo_message || ''
           : '';
 
-      await Invoice.updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            total_sessions: totalSessions,
-            total_amount: totalAmount,
-            payment_status: nextStatus,
-            bank_snapshot: bankSnapshot,
-            custom_zalo_message: keepCustomMsg,
-            items
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: existing._id },
+          update: {
+            $set: {
+              total_sessions: totalSessions,
+              total_amount: totalAmount,
+              payment_status: nextStatus,
+              bank_snapshot: bankSnapshot,
+              custom_zalo_message: keepCustomMsg,
+              items
+            }
           }
         }
-      );
+      });
       updatedCount++;
     }
   }
@@ -236,22 +242,30 @@ async function summarizeMonth(monthKey) {
       continue;
     }
     if ((existing.paid_amount || 0) === 0) {
-      await Invoice.deleteOne({ _id: existing._id });
+      bulkOps.push({
+        deleteOne: { filter: { _id: existing._id } }
+      });
       removedZeroCount++;
     } else {
-      await Invoice.updateOne(
-        { _id: existing._id },
-        {
-          $set: {
-            total_sessions: 0,
-            total_amount: 0,
-            payment_status: 'paid',
-            items: []
+      bulkOps.push({
+        updateOne: {
+          filter: { _id: existing._id },
+          update: {
+            $set: {
+              total_sessions: 0,
+              total_amount: 0,
+              payment_status: 'paid',
+              items: []
+            }
           }
         }
-      );
+      });
       updatedCount++;
     }
+  }
+
+  if (bulkOps.length > 0) {
+    await Invoice.bulkWrite(bulkOps);
   }
 
   const plannedSessionsCount = await Session.countDocuments({

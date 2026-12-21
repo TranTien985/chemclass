@@ -24,7 +24,11 @@ async function localsMiddleware(req, res, next) {
     }
 
     res.locals.currentUser = req.session?.user || null;
-    res.locals.appSettings = await db.getSettingsMap();
+    const skipSettings =
+      (req.headers.accept && req.headers.accept.includes('application/json') && req.method !== 'GET') ||
+      req.path.endsWith('/qr') ||
+      req.path.endsWith('.ics');
+    res.locals.appSettings = skipSettings ? db.DEFAULT_SETTINGS : await db.getSettingsMap();
     res.locals.currentPath = req.path;
     res.locals.formatVND = formatVND;
     res.locals.formatDate = formatDate;
@@ -42,13 +46,13 @@ async function localsMiddleware(req, res, next) {
  */
 async function requireAuth(req, res, next) {
   try {
+    if (req.session?.user) {
+      return next();
+    }
     if (!(await hasAnyUser())) {
       return res.redirect('/setup');
     }
-    if (!req.session?.user) {
-      return res.redirect('/login');
-    }
-    return next();
+    return res.redirect('/login');
   } catch (err) {
     return next(err);
   }

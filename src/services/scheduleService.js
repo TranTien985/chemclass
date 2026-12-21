@@ -287,36 +287,61 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
 
   const classIds = activeClasses.map((c) => c._id);
 
-  // Nạp sẵn toàn bộ buổi hiện có trong khoảng ngày của các lớp này để tránh N+1 query
-  const existingSessions = await Session.find({
-    class_id: { $in: classIds },
-    session_date: { $gte: fromDate, $lte: toDate }
-  })
-    .select('class_id session_date start_time')
-    .lean();
+  // Nạp sẵn toàn bộ buổi hiện có của các lớp này + toàn bộ buổi chưa huỷ trong khoảng ngày (chỉ 2 query thay vì N+1)
+  const [existingClassSessions, allActiveSessionsInRange] = await Promise.all([
+    Session.find({
+      class_id: { $in: classIds },
+      session_date: { $gte: fromDate, $lte: toDate }
+    })
+      .select('class_id session_date start_time')
+      .lean(),
+    Session.find({
+      session_date: { $gte: fromDate, $lte: toDate },
+      status: { $ne: 'cancelled' }
+    })
+      .populate('class_id', 'name')
+      .select('class_id custom_title session_date start_time end_time status')
+      .lean()
+  ]);
 
   const existingKeySet = new Set(
-    existingSessions.map((s) => `${String(s.class_id)}|${s.session_date}|${s.start_time}`)
+    existingClassSessions.map((s) => `${String(s.class_id)}|${s.session_date}|${s.start_time}`)
   );
 
-  let createdCount = 0;
+  const activeByDate = new Map();
+  for (const s of allActiveSessionsInRange) {
+    if (!activeByDate.has(s.session_date)) activeByDate.set(s.session_date, []);
+    activeByDate.get(s.session_date).push({
+      id: String(s._id),
+      class_id: s.class_id?._id ? String(s.class_id._id) : s.class_id ? String(s.class_id) : null,
+      class_name: s.class_id?.name || s.custom_title || 'Lớp ngoài / Học thử',
+      session_date: s.session_date,
+      start_time: s.start_time,
+      end_time: s.end_time,
+      status: s.status
+    });
+  }
+
+  // Sắp xếp sẵn lịch tuần của từng lớp một lần duy nhất ngoài vòng lặp ngày
+  const preparedClasses = activeClasses.map((cls) => ({
+    ...cls,
+    sortedRules: [...(cls.schedules || [])].sort((a, b) => a.start_time.localeCompare(b.start_time))
+  }));
+
   let skippedExistingCount = 0;
   const conflicts = [];
+  const toInsert = [];
 
   let cursor = fromDate;
   while (cursor <= toDate) {
     const dow = getDayOfWeekISO(cursor);
 
-    for (const cls of activeClasses) {
+    for (const cls of preparedClasses) {
       if (cls.start_date && cursor < cls.start_date) {
         continue;
       }
 
-      const rules = [...(cls.schedules || [])].sort((a, b) =>
-        a.start_time.localeCompare(b.start_time)
-      );
-
-      for (const rule of rules) {
+      for (const rule of cls.sortedRules) {
         if (rule.day_of_week !== dow) continue;
 
         const key = `${String(cls._id)}|${cursor}|${rule.start_time}`;
@@ -325,13 +350,14 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
           continue;
         }
 
-        const overlapping = await findSessionConflicts({
-          sessionDate: cursor,
-          startTime: rule.start_time,
-          endTime: rule.end_time
-        });
+        const dayList = activeByDate.get(cursor) || [];
+        const overlapping = dayList.filter((other) =>
+          isTimeOverlap(rule.start_time, rule.end_time, other.start_time, other.end_time)
+        );
 
-        const created = await Session.create({
+        const newId = new db.mongoose.Types.ObjectId();
+        toInsert.push({
+          _id: newId,
           class_id: cls._id,
           session_date: cursor,
           start_time: rule.start_time,
@@ -342,11 +368,20 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
         });
 
         existingKeySet.add(key);
-        createdCount++;
+        if (!activeByDate.has(cursor)) activeByDate.set(cursor, []);
+        activeByDate.get(cursor).push({
+          id: String(newId),
+          class_id: String(cls._id),
+          class_name: cls.name,
+          session_date: cursor,
+          start_time: rule.start_time,
+          end_time: rule.end_time,
+          status: 'planned'
+        });
 
         if (overlapping.length > 0) {
           conflicts.push({
-            newSessionId: String(created._id),
+            newSessionId: String(newId),
             className: cls.name,
             sessionDate: cursor,
             startTime: rule.start_time,
@@ -360,7 +395,11 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
     cursor = addDaysISO(cursor, 1);
   }
 
-  return { createdCount, skippedExistingCount, conflicts };
+  if (toInsert.length > 0) {
+    await Session.insertMany(toInsert, { ordered: false });
+  }
+
+  return { createdCount: toInsert.length, skippedExistingCount, conflicts };
 }
 
 /**
@@ -1019,14 +1058,37 @@ async function autoEnsureSessionsForRange({ fromDate, toDate, classId = null }) 
   const activeClasses = await Class.find(clsQuery).select('_id').lean();
   if (activeClasses.length === 0) return;
 
-  for (const mk of months) {
+  const sortedMonths = Array.from(months).sort();
+  const overallStart = getMonthRange(sortedMonths[0]).startDate;
+  const overallEnd = getMonthRange(sortedMonths[sortedMonths.length - 1]).endDate;
+  const activeClassIds = activeClasses.map((c) => c._id);
+
+  // Gom toàn bộ kiểm tra số buổi theo (class_id, YYYY-MM) vào 1 query duy nhất thay vì M*N countDocuments
+  const existingPairs = await Session.aggregate([
+    {
+      $match: {
+        class_id: { $in: activeClassIds },
+        session_date: { $gte: overallStart, $lte: overallEnd }
+      }
+    },
+    {
+      $group: {
+        _id: {
+          class_id: '$class_id',
+          mk: { $substrBytes: ['$session_date', 0, 7] }
+        }
+      }
+    }
+  ]);
+
+  const hasSessionsSet = new Set(
+    existingPairs.map((p) => `${String(p._id.class_id)}|${p._id.mk}`)
+  );
+
+  for (const mk of sortedMonths) {
     const { startDate, endDate } = getMonthRange(mk);
     for (const cls of activeClasses) {
-      const existingCnt = await Session.countDocuments({
-        class_id: cls._id,
-        session_date: { $gte: startDate, $lte: endDate }
-      });
-      if (existingCnt === 0) {
+      if (!hasSessionsSet.has(`${String(cls._id)}|${mk}`)) {
         await generateSessionsForRange({
           fromDate: startDate,
           toDate: endDate,

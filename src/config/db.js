@@ -62,6 +62,7 @@ async function initDefaultSettings() {
 
   if (ops.length > 0) {
     await models.Setting.bulkWrite(ops, { ordered: false });
+    invalidateSettingsCache();
   }
 }
 
@@ -96,19 +97,35 @@ async function connectDB(uriOverride) {
   return mongoose.connection;
 }
 
+let settingsCache = null;
+let settingsCacheExpiresAt = 0;
+const SETTINGS_CACHE_TTL_MS = 60 * 1000;
+
+function invalidateSettingsCache() {
+  settingsCache = null;
+  settingsCacheExpiresAt = 0;
+}
+
 async function disconnectDB() {
+  invalidateSettingsCache();
   if (mongoose.connection.readyState !== 0) {
     await mongoose.disconnect();
   }
 }
 
 async function getSettingsMap() {
+  const now = Date.now();
+  if (settingsCache && now < settingsCacheExpiresAt) {
+    return { ...settingsCache };
+  }
   const rows = await models.Setting.find({}).lean();
   const map = { ...DEFAULT_SETTINGS };
   for (const r of rows) {
     map[r.key] = r.value;
   }
-  return map;
+  settingsCache = map;
+  settingsCacheExpiresAt = now + SETTINGS_CACHE_TTL_MS;
+  return { ...map };
 }
 
 async function setSetting(key, value) {
@@ -117,6 +134,7 @@ async function setSetting(key, value) {
     { $set: { value: String(value ?? '') } },
     { upsert: true, returnDocument: 'after' }
   );
+  invalidateSettingsCache();
 }
 
 module.exports = {
@@ -131,5 +149,6 @@ module.exports = {
   connectDB,
   disconnectDB,
   getSettingsMap,
-  setSetting
+  setSetting,
+  invalidateSettingsCache
 };

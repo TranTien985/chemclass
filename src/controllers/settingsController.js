@@ -36,6 +36,7 @@ async function postProfileSettings(req, res) {
       }
     }))
   );
+  db.invalidateSettingsCache();
 
   if (req.session?.user?.id && db.isValidId(req.session.user.id)) {
     await User.updateOne(

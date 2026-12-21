@@ -42,7 +42,16 @@ app.set('views', path.join(__dirname, 'views'));
 app.use(expressLayouts);
 app.set('layout', 'layouts/main');
 
-app.use(express.static(path.join(process.cwd(), 'public')));
+// Kiểm tra trạng thái sống của server và kết nối MongoDB (chạy trước session để phản hồi <1ms, không tốn truy vấn DB)
+app.get('/health', (_req, res) => {
+  const dbConnected = mongoose.connection.readyState === 1;
+  if (!dbConnected) {
+    return res.status(503).json({ status: 'db_disconnected' });
+  }
+  return res.json({ status: 'ok' });
+});
+
+app.use(express.static(path.join(process.cwd(), 'public'), { maxAge: '7d' }));
 app.use(express.urlencoded({ extended: true, limit: '5mb' }));
 app.use(express.json({ limit: '5mb' }));
 
@@ -64,15 +73,6 @@ app.use(
 
 app.use(localsMiddleware);
 app.use(csrfMiddleware);
-
-// Kiểm tra trạng thái sống của server và kết nối MongoDB (dùng cho Render Health Check / UptimeRobot)
-app.get('/health', (_req, res) => {
-  const dbConnected = mongoose.connection.readyState === 1;
-  if (!dbConnected) {
-    return res.status(503).json({ status: 'db_disconnected' });
-  }
-  return res.json({ status: 'ok' });
-});
 
 // Route phiếu học phí chỉ xem công khai cho phụ huynh (không cần đăng nhập)
 app.get('/p/:token', asyncHandler(tuitionController.getPublicReceipt));

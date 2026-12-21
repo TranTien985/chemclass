@@ -205,25 +205,32 @@ async function postQuickSessionStatus(req, res) {
   const action = String(req.body.action || '').trim();
   const rawRedirect = String(req.body.redirect_to || '/schedule');
   const redirectBack = rawRedirect.startsWith('/') ? rawRedirect : '/schedule';
+  const wantsJson = Boolean(req.headers.accept && req.headers.accept.includes('application/json'));
 
   try {
     const detail = await scheduleService.getSessionDetailWithRoster(id);
     if (!detail) {
+      if (wantsJson) return res.status(404).json({ ok: false, message: 'Không tìm thấy buổi học.' });
       req.flash('error', 'Không tìm thấy buổi học.');
       return res.redirect(redirectBack);
     }
 
     if (action === 'cancel') {
-      if (detail.session.status === 'cancelled') {
-        req.flash('success', `Buổi "${detail.session.class_name}" đang ở trạng thái Nghỉ.`);
-      } else {
+      const wasCompleted = detail.session.status === 'completed';
+      if (detail.session.status !== 'cancelled') {
         await scheduleService.cancelSession(id, 'Nghỉ');
-        await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
-        req.flash(
-          'success',
-          `Đã tích Nghỉ buổi "${detail.session.class_name}" (${formatDate(detail.session.session_date)}) — 0đ.`
-        );
+        // Chỉ tổng kết lại học phí nếu buổi trước đó đã điểm danh (completed) và có học sinh
+        if (wasCompleted && detail.roster.length > 0) {
+          await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
+        }
       }
+      if (wantsJson) {
+        return res.json({ ok: true, status: 'cancelled' });
+      }
+      req.flash(
+        'success',
+        `Đã tích Nghỉ buổi "${detail.session.class_name}" (${formatDate(detail.session.session_date)}) — 0đ.`
+      );
     } else if (action === 'teach') {
       if (detail.session.status === 'cancelled') {
         await scheduleService.restoreSession(id, { allowConflict: true });
@@ -234,7 +241,18 @@ async function postQuickSessionStatus(req, res) {
         note: r.attendance_note || ''
       }));
       const result = await scheduleService.saveAttendance(id, { records });
-      await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
+      if (detail.roster.length > 0) {
+        await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
+      }
+      if (wantsJson) {
+        return res.json({
+          ok: true,
+          status: 'completed',
+          presentCount: result.presentCount,
+          totalCount: detail.roster.length,
+          isTrial: Boolean(detail.session.is_trial)
+        });
+      }
       req.flash(
         'success',
         detail.session.is_trial && detail.roster.length === 0
@@ -242,9 +260,13 @@ async function postQuickSessionStatus(req, res) {
           : `Đã điểm danh Dạy buổi "${detail.session.class_name}" (${result.presentCount} có mặt).`
       );
     } else {
+      if (wantsJson) return res.status(400).json({ ok: false, message: 'Thao tác không hợp lệ.' });
       req.flash('error', 'Thao tác không hợp lệ.');
     }
   } catch (err) {
+    if (wantsJson) {
+      return res.status(400).json({ ok: false, message: err.message || 'Không thể cập nhật trạng thái.' });
+    }
     req.flash('error', err.message || 'Không thể cập nhật trạng thái buổi học.');
   }
 
