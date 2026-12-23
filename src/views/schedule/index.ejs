@@ -195,15 +195,17 @@
                       <% if (s.is_makeup) { %>
                         <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
                       <% } %>
-                      <% if (s.status === 'completed') { %>
-                        <span class="badge bg-white text-dark border" style="font-size: 0.68rem;">
-                          <% if (s.class_type === 'trial' && (s.present_count + s.absent_count) === 0) { %>
-                            Đã dạy
-                          <% } else { %>
-                            <%= s.present_count %>/<%= s.present_count + s.absent_count %> có mặt
-                          <% } %>
-                        </span>
-                      <% } %>
+                      <% const totalAttended = s.present_count + s.absent_count; %>
+                      <span
+                        class="badge bg-white text-dark border tile-attendance-pill <%= s.status === 'completed' ? '' : 'd-none' %>"
+                        style="font-size: 0.68rem;"
+                      >
+                        <% if (s.class_type === 'trial' && totalAttended === 0) { %>
+                          Đã dạy
+                        <% } else { %>
+                          <%= s.present_count %>/<%= totalAttended %> có mặt
+                        <% } %>
+                      </span>
                     </div>
                   </a>
 
@@ -776,16 +778,25 @@
         form.querySelectorAll('button[name="action"]').forEach(function (btn) {
           btn.addEventListener('click', async function (e) {
             e.preventDefault();
+            if (form.dataset.busy === '1') return;
+
             const action = btn.value;
+            const endpointUrl = form.getAttribute('action');
             const tile = form.closest('.session-tile');
-            if (!tile) return;
+            if (!tile || !endpointUrl) return;
 
             const teachBtn = form.querySelector('button[value="teach"]');
             const cancelBtn = form.querySelector('button[value="cancel"]');
             const statusIcon = tile.querySelector('.tile-status-icon');
             const titleEl = tile.querySelector('.tile-class-title');
+            const attPill = tile.querySelector('.tile-attendance-pill');
+            const isTrial = form.dataset.isTrial === '1';
+            const enrolledCount = Number(form.dataset.enrolled || 0);
+
             const prevTileClass = tile.className;
             const prevIconHtml = statusIcon ? statusIcon.outerHTML : '';
+            const prevAttClass = attPill ? attPill.className : '';
+            const prevAttText = attPill ? attPill.textContent : '';
 
             // 1. Đổi giao diện ngay lập tức (0ms)
             if (action === 'teach') {
@@ -798,6 +809,10 @@
                 statusIcon.className = 'badge bg-success tile-status-icon';
                 statusIcon.innerHTML = '<i class="bi bi-check2"></i>';
               }
+              if (attPill) {
+                attPill.textContent = isTrial && enrolledCount === 0 ? 'Đã dạy' : `${enrolledCount}/${enrolledCount} có mặt`;
+                attPill.classList.remove('d-none');
+              }
             } else if (action === 'cancel') {
               tile.classList.remove('is-completed');
               tile.classList.add('is-cancelled');
@@ -808,11 +823,15 @@
                 statusIcon.className = 'badge bg-secondary tile-status-icon';
                 statusIcon.textContent = 'Nghỉ';
               }
+              if (attPill) {
+                attPill.classList.add('d-none');
+              }
             }
 
-            // 2. Lưu ngầm lên server
+            // 2. Lưu ngầm lên server (dùng getAttribute('action') vì button[name="action"] che khuất form.action)
+            form.dataset.busy = '1';
             try {
-              const res = await fetch(form.action, {
+              const res = await fetch(endpointUrl, {
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
@@ -825,11 +844,23 @@
               if (!res.ok || !data.ok) {
                 throw new Error(data.message || 'Không thể cập nhật trạng thái buổi học.');
               }
+              if (action === 'teach' && attPill && typeof data.presentCount === 'number') {
+                attPill.textContent =
+                  data.isTrial && data.totalCount === 0
+                    ? 'Đã dạy'
+                    : `${data.presentCount}/${data.totalCount} có mặt`;
+              }
             } catch (err) {
               tile.className = prevTileClass;
               if (statusIcon && prevIconHtml) statusIcon.outerHTML = prevIconHtml;
+              if (attPill) {
+                attPill.className = prevAttClass;
+                attPill.textContent = prevAttText;
+              }
               alert(err.message || 'Lỗi kết nối, vui lòng thử lại.');
               window.location.reload();
+            } finally {
+              delete form.dataset.busy;
             }
           });
         });

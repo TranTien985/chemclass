@@ -19,6 +19,13 @@ function csrfMiddleware(req, res, next) {
     req.headers['x-csrf-token'];
 
   if (!submitted || submitted !== req.session.csrfToken) {
+    if (req.headers.accept && req.headers.accept.includes('application/json')) {
+      return res.status(403).json({
+        ok: false,
+        code: 'INVALID_CSRF',
+        message: 'Phiên làm việc đã thay đổi hoặc hết hạn. Vui lòng tải lại trang.'
+      });
+    }
     res.status(403);
     return res.render('errors/error', {
       layout: false,

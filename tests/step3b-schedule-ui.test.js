@@ -33,15 +33,17 @@ function updateCookies(resHeaders) {
   cookieJar = Array.from(map.entries()).map(([k, v]) => `${k}=${v}`).join('; ');
 }
 
-function request(method, urlPath, formPairs = null) {
+function request(method, urlPath, formPairs = null, { headers: extraHeaders = {}, json = false } = {}) {
   return new Promise((resolve, reject) => {
     const payload = formPairs
-      ? new URLSearchParams(formPairs).toString()
+      ? json
+        ? JSON.stringify(formPairs)
+        : new URLSearchParams(formPairs).toString()
       : null;
-    const headers = {};
+    const headers = { ...extraHeaders };
     if (cookieJar) headers['Cookie'] = cookieJar;
     if (payload) {
-      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      headers['Content-Type'] = json ? 'application/json' : 'application/x-www-form-urlencoded';
       headers['Content-Length'] = Buffer.byteLength(payload);
     }
 
@@ -331,4 +333,26 @@ test('4. Tạo buổi bù giữ đúng học phí, sửa giá buổi không cầ
   sess = await Session.findById(makeupId).lean();
   assert.equal(sess.session_date, '2026-12-19');
   assert.equal(sess.status, 'planned');
+
+  // 4. Kiểm tra tích nhanh Dạy / Nghỉ qua JSON fetch (0ms Optimistic UI) và đảm bảo không bị lỗi DOM clobbering form.action
+  assert.match(weekAfter.body, /form\.getAttribute\('action'\)/);
+  assert.doesNotMatch(weekAfter.body, /fetch\(form\.action\b/);
+
+  const jsonTeachRes = await request(
+    'POST',
+    `/schedule/sessions/${makeupId}/quick-status`,
+    { action: 'teach' },
+    { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': extractCsrf(weekAfter.body) } }
+  );
+  assert.equal(jsonTeachRes.status, 200);
+  assert.equal(JSON.parse(jsonTeachRes.body).status, 'completed');
+
+  const jsonCancelRes = await request(
+    'POST',
+    `/schedule/sessions/${makeupId}/quick-status`,
+    { action: 'cancel' },
+    { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': extractCsrf(weekAfter.body) } }
+  );
+  assert.equal(jsonCancelRes.status, 200);
+  assert.equal(JSON.parse(jsonCancelRes.body).status, 'cancelled');
 });
