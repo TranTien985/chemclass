@@ -38,15 +38,32 @@ function normalizePhone(phone) {
   return digits;
 }
 
+const VN_DATE_FMT = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit'
+});
+
+const VN_TIME_FMT = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Ho_Chi_Minh',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false
+});
+
 /**
- * Lấy ngày hôm nay theo múi giờ máy chủ dạng YYYY-MM-DD
+ * Lấy ngày hôm nay theo chuẩn giờ Việt Nam (GMT+7) dạng YYYY-MM-DD
  */
 function todayISO() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return VN_DATE_FMT.format(new Date());
+}
+
+/**
+ * Lấy giờ:phút hiện tại theo chuẩn giờ Việt Nam (GMT+7) dạng HH:MM
+ */
+function currentTimeHHMM() {
+  return VN_TIME_FMT.format(new Date()).slice(0, 5);
 }
 
 /**
@@ -62,5 +79,6 @@ module.exports = {
   formatDate,
   normalizePhone,
   todayISO,
+  currentTimeHHMM,
   currentMonthKey
 };

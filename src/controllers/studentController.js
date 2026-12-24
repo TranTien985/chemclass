@@ -1,7 +1,18 @@
 const db = require('../config/db');
 const { Student, Class, Enrollment, Session, Invoice, Attendance } = db.models;
-const { normalizePhone, todayISO, currentMonthKey, formatVND, formatDate } = require('../utils/format');
-const { getMonthRange, autoEnsureSessionsForRange } = require('../services/scheduleService');
+const {
+  normalizePhone,
+  todayISO,
+  currentTimeHHMM,
+  currentMonthKey,
+  formatVND,
+  formatDate
+} = require('../utils/format');
+const {
+  getMonthRange,
+  isSessionPastDue,
+  cleanupCancelledSessionAttendances
+} = require('../services/scheduleService');
 
 const SHORT_DOW_LABELS = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
 
@@ -42,14 +53,11 @@ async function listStudents(req, res) {
     : currentMonthKey();
   const monthRange = getMonthRange(monthKey);
 
-  // Tự động đồng bộ lịch cố định của tháng đang xem (nếu là tháng hiện tại/tương lai) để bảng có đủ các ngày học
-  if (monthRange.endDate >= todayISO()) {
-    await autoEnsureSessionsForRange({
-      fromDate: monthRange.startDate >= todayISO() ? monthRange.startDate : todayISO(),
-      toDate: monthRange.endDate,
-      classId: selectedClassId || null
-    });
-  }
+  // Tự động xoá sạch mọi bản ghi điểm danh còn sót trên các buổi đã bấm Nghỉ (cancelled)
+  await cleanupCancelledSessionAttendances();
+
+  const refDate = todayISO();
+  const refHm = currentTimeHHMM();
 
   const filter = {};
   if (status !== 'all') {
@@ -215,9 +223,19 @@ async function listStudents(req, res) {
     });
   }
 
-  // Chuẩn hoá danh sách buổi học trong tháng (đã loại bỏ hoàn toàn buổi Nghỉ)
+  // Chuẩn hoá danh sách buổi học trong tháng:
+  // 1. Buổi đã đánh dấu Nghỉ (cancelled) đã bị loại trừ hoàn toàn (không tính điểm danh, 0đ).
+  // 2. Buổi tương lai chưa tới giờ dạy cũng KHÔNG đưa vào bảng thống kê điểm danh.
+  // 3. Chỉ lấy: buổi Đã dạy (completed) VÀ buổi đã qua giờ dạy mà quên chưa bấm Dạy/Nghỉ (overdue planned).
   const monthSessions = monthSessionDocs
-    .filter((s) => s.class_id)
+    .filter((s) => {
+      if (!s.class_id) return false;
+      if (s.status === 'completed') return true;
+      if (s.status === 'planned') {
+        return isSessionPastDue(s.session_date, s.end_time, refDate, refHm);
+      }
+      return false;
+    })
     .map((s) => ({
       id: String(s._id),
       class_id: String(s.class_id._id || s.class_id),
@@ -225,7 +243,7 @@ async function listStudents(req, res) {
       session_date: s.session_date,
       start_time: s.start_time,
       end_time: s.end_time,
-      status: s.status, // 'completed' | 'planned'
+      status: s.status, // 'completed' | 'planned' (chỉ những buổi đã qua giờ dạy mà quên chưa bấm)
       fee_snapshot: Number(s.fee_snapshot) || 0,
       topic: s.topic || ''
     }));
@@ -369,8 +387,8 @@ async function listStudents(req, res) {
             className: sess.class_name,
             topic: sess.topic,
             state: 'planned',
-            fee: sess.fee_snapshot,
-            feeFormatted: 'Dự kiến',
+            fee: 0,
+            feeFormatted: 'Quên chưa bấm (0đ)',
             note: ''
           });
         }
@@ -420,7 +438,8 @@ async function listStudents(req, res) {
           return {
             state: 'planned',
             count: 0,
-            tooltip: `${col.ddmm} (${sess.start_time}): Dự kiến học (chưa điểm danh)`
+            sessionId: sess.id,
+            tooltip: `${col.ddmm} (${sess.start_time}): Đã qua giờ dạy nhưng quên chưa bấm Dạy / Nghỉ (bấm để xác nhận)`
           };
         }
 
@@ -430,6 +449,7 @@ async function listStudents(req, res) {
         let presentFree = 0;
         let absentCnt = 0;
         let plannedCnt = 0;
+        let plannedSessionId = '';
         const tips = [];
 
         for (const sess of daySessList) {
@@ -456,7 +476,8 @@ async function listStudents(req, res) {
             }
           } else if (sess.status === 'planned' && enrolledOnDate) {
             plannedCnt++;
-            tips.push(`${sess.class_name} (${sess.start_time}): Chưa điểm danh`);
+            plannedSessionId = sess.id;
+            tips.push(`${sess.class_name} (${sess.start_time}): Quên chưa bấm Dạy / Nghỉ`);
           }
         }
 
@@ -470,7 +491,7 @@ async function listStudents(req, res) {
           return { state: 'absent', count: 0, tooltip: tips.join(' | ') };
         }
         if (plannedCnt > 0) {
-          return { state: 'planned', count: 0, tooltip: tips.join(' | ') };
+          return { state: 'planned', count: 0, sessionId: plannedSessionId, tooltip: tips.join(' | ') };
         }
         return { state: 'empty', count: 0, tooltip: '' };
       });

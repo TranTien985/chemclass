@@ -2,7 +2,12 @@ const crypto = require('node:crypto');
 const db = require('../config/db');
 const { Session, Attendance, Invoice } = db.models;
 const { formatVND, formatDate, normalizePhone } = require('../utils/format');
-const { BusinessError, getMonthRange } = require('./scheduleService');
+const {
+  BusinessError,
+  getMonthRange,
+  buildOverduePlannedQuery,
+  cleanupCancelledSessionAttendances
+} = require('./scheduleService');
 
 function generateShareToken() {
   return crypto.randomBytes(16).toString('hex');
@@ -77,6 +82,9 @@ async function resolveReceiptSettings(bankSnapshotStr, liveSettingsMap = null) {
  */
 async function summarizeMonth(monthKey) {
   const { startDate, endDate } = getMonthRange(monthKey);
+
+  // Tự động xoá sạch mọi điểm danh còn sót của các buổi đã bấm Nghỉ (cancelled)
+  await cleanupCancelledSessionAttendances();
 
   const completedSessions = await Session.find({
     session_date: { $gte: startDate, $lte: endDate },
@@ -268,10 +276,15 @@ async function summarizeMonth(monthKey) {
     await Invoice.bulkWrite(bulkOps);
   }
 
-  const plannedSessionsCount = await Session.countDocuments({
-    session_date: { $gte: startDate, $lte: endDate },
-    status: 'planned'
-  });
+  const [plannedSessionsCount, overduePlannedSessionsCount] = await Promise.all([
+    Session.countDocuments({
+      session_date: { $gte: startDate, $lte: endDate },
+      status: 'planned'
+    }),
+    Session.countDocuments(
+      buildOverduePlannedQuery({ fromDate: startDate, toDate: endDate })
+    )
+  ]);
 
   return {
     monthKey,
@@ -279,7 +292,8 @@ async function summarizeMonth(monthKey) {
     updatedCount,
     removedZeroCount,
     skippedLockedCount,
-    plannedSessionsCount
+    plannedSessionsCount,
+    overduePlannedSessionsCount
   };
 }
 
@@ -423,21 +437,29 @@ function buildZaloMessage({ invoice, items, settings, publicUrl, template, allSe
 async function getMonthTuitionOverview(monthKey, baseOrigin = '') {
   const monthInfo = getMonthRange(monthKey);
 
-  const [invoiceDocs, liveSettings, plannedSessionsCount, completedSessionsCount] =
-    await Promise.all([
-      Invoice.find({ month_key: monthKey })
-        .populate('student_id', 'full_name grade school parent_name parent_phone')
-        .lean(),
-      db.getSettingsMap(),
-      Session.countDocuments({
-        session_date: { $gte: monthInfo.startDate, $lte: monthInfo.endDate },
-        status: 'planned'
-      }),
-      Session.countDocuments({
-        session_date: { $gte: monthInfo.startDate, $lte: monthInfo.endDate },
-        status: 'completed'
-      })
-    ]);
+  const [
+    invoiceDocs,
+    liveSettings,
+    plannedSessionsCount,
+    overduePlannedSessionsCount,
+    completedSessionsCount
+  ] = await Promise.all([
+    Invoice.find({ month_key: monthKey })
+      .populate('student_id', 'full_name grade school parent_name parent_phone')
+      .lean(),
+    db.getSettingsMap(),
+    Session.countDocuments({
+      session_date: { $gte: monthInfo.startDate, $lte: monthInfo.endDate },
+      status: 'planned'
+    }),
+    Session.countDocuments(
+      buildOverduePlannedQuery({ fromDate: monthInfo.startDate, toDate: monthInfo.endDate })
+    ),
+    Session.countDocuments({
+      session_date: { $gte: monthInfo.startDate, $lte: monthInfo.endDate },
+      status: 'completed'
+    })
+  ]);
 
   const statusOrder = { unpaid: 0, partial: 1, paid: 2 };
   const invoices = invoiceDocs
@@ -534,6 +556,7 @@ async function getMonthTuitionOverview(monthKey, baseOrigin = '') {
       lockedCount,
       allLocked: invoices.length > 0 && lockedCount === invoices.length,
       plannedSessionsCount,
+      overduePlannedSessionsCount,
       completedSessionsCount
     }
   };

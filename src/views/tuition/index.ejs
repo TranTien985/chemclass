@@ -48,14 +48,14 @@
   </div>
 </div>
 
-<% if (summary.plannedSessionsCount > 0) { %>
+<% if (summary.overduePlannedSessionsCount > 0) { %>
   <div class="alert alert-warning small shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
     <div>
       <i class="bi bi-exclamation-triangle-fill me-1"></i>
-      Tháng <strong><%= monthKey %></strong> vẫn còn <strong><%= summary.plannedSessionsCount %></strong> buổi học chưa điểm danh. Các buổi chưa điểm danh chưa được tính vào học phí.
+      Tháng <strong><%= monthKey %></strong> có <strong><%= summary.overduePlannedSessionsCount %></strong> buổi đã qua giờ dạy nhưng quên chưa bấm <strong>Dạy / Nghỉ</strong> (chưa được tính vào học phí; các buổi đã bấm Nghỉ đã tự động bỏ qua).
     </div>
-    <a href="/schedule?view=month&month=<%= monthKey %>" class="btn btn-xs btn-outline-dark py-1 px-2 small">
-      Đi tới Lịch để điểm danh
+    <a href="/schedule?view=week" class="btn btn-xs btn-outline-dark py-1 px-2 small">
+      Đi tới Lịch để xác nhận
     </a>
   </div>
 <% } %>

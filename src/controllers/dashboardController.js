@@ -7,7 +7,12 @@ async function getDashboard(req, res) {
   const today = todayISO();
   const monthKey = currentMonthKey();
 
-  await scheduleService.autoEnsureSessionsForRange({ fromDate: today, toDate: today });
+  await Promise.all([
+    scheduleService.cleanupCancelledSessionAttendances(),
+    scheduleService.autoEnsureSessionsForRange({ fromDate: today, toDate: today })
+  ]);
+
+  const overdueQuery = scheduleService.buildOverduePlannedQuery();
 
   const [
     activeStudents,
@@ -25,12 +30,12 @@ async function getDashboard(req, res) {
       .populate('class_id', 'name class_type location')
       .sort({ start_time: 1 })
       .lean(),
-    Session.find({ session_date: { $lt: today }, status: 'planned' })
+    Session.find(overdueQuery)
       .populate('class_id', 'name')
       .sort({ session_date: -1, start_time: -1 })
       .limit(6)
       .lean(),
-    Session.countDocuments({ session_date: { $lt: today }, status: 'planned' }),
+    Session.countDocuments(overdueQuery),
     Invoice.find({ month_key: monthKey }).select('total_amount paid_amount payment_status').lean(),
     Invoice.find({
       payment_status: { $ne: 'paid' },

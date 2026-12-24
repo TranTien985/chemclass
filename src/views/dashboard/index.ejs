@@ -1,16 +1,32 @@
-<!-- Cảnh báo buổi đã qua ngày nhưng chưa điểm danh -->
+<!-- Cảnh báo chỉ cho buổi ĐÃ QUA GIỜ DẠY mà quên chưa bấm Dạy / Nghỉ (buổi đã bấm Nghỉ tự động loại trừ) -->
 <% if (overduePlannedCount > 0) { %>
-  <div class="alert alert-warning shadow-sm d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
-    <div>
-      <i class="bi bi-bell-fill me-2"></i>
-      Bạn có <strong><%= overduePlannedCount %></strong> buổi dạy đã qua ngày nhưng <strong>chưa điểm danh</strong>:
-      <% overduePlannedSessions.forEach((s, idx) => { %>
-        <a href="/schedule/sessions/<%= s.id %>" class="fw-semibold text-dark text-decoration-underline ms-1">
-          <%= s.class_name %> (<%= formatDate(s.session_date) %>)
-        </a><%= idx < overduePlannedSessions.length - 1 ? ',' : '' %>
+  <div class="alert alert-warning shadow-sm mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <div>
+        <i class="bi bi-bell-fill me-2"></i>
+        Bạn có <strong><%= overduePlannedCount %></strong> buổi đã qua giờ dạy nhưng <strong>chưa điểm danh</strong> (quên chưa bấm Dạy / Nghỉ):
+      </div>
+      <a href="/schedule" class="btn btn-xs btn-outline-dark py-1 px-2 small">Mở lịch dạy</a>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <% overduePlannedSessions.forEach((s) => { %>
+        <div class="bg-white border rounded-3 px-2 py-1 d-inline-flex align-items-center gap-2 small">
+          <a href="/schedule/sessions/<%= s.id %>" class="fw-semibold text-dark text-decoration-none">
+            <%= s.class_name %> (<%= formatDate(s.session_date) %> · <%= s.start_time %>)
+          </a>
+          <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="d-inline-flex gap-1 m-0">
+            <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+            <input type="hidden" name="redirect_to" value="/">
+            <button type="submit" name="action" value="teach" class="btn btn-xs btn-outline-success py-0 px-2" style="font-size: 0.72rem;" title="Tích Đã dạy & tính học phí">
+              ✓ Dạy
+            </button>
+            <button type="submit" name="action" value="cancel" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;" title="Tích Nghỉ (không tính điểm danh, 0đ)">
+              ✕ Nghỉ
+            </button>
+          </form>
+        </div>
       <% }) %>
     </div>
-    <a href="/schedule" class="btn btn-sm btn-outline-dark">Mở lịch dạy</a>
   </div>
 <% } %>
 
@@ -158,7 +174,12 @@
                     <% if (s.status === 'completed') { %>
                       <a href="/schedule/sessions/<%= s.id %>" class="badge bg-success text-decoration-none">Đã điểm danh</a>
                     <% } else { %>
-                      <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs btn-chem py-0 px-2 small">Điểm danh</a>
+                      <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="d-inline-flex gap-1 m-0">
+                        <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                        <input type="hidden" name="redirect_to" value="/">
+                        <button type="submit" name="action" value="teach" class="btn btn-xs btn-chem py-0 px-2 small">✓ Dạy</button>
+                        <button type="submit" name="action" value="cancel" class="btn btn-xs btn-outline-secondary py-0 px-2 small" title="Bấm Nghỉ sẽ không cần điểm danh & không tính tiền">✕ Nghỉ</button>
+                      </form>
                     <% } %>
                   </td>
                 </tr>

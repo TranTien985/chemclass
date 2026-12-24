@@ -425,9 +425,10 @@ test('5. Trang Học sinh hiển thị ma trận tích buổi học theo tháng,
   assert.match(matrixPage.body, /student-info-trigger/);
   assert.match(matrixPage.body, /studentInfoModal/);
 
-  // Cột ngày 02/12 có mặt, còn ngày 09/12 đã đánh dấu Nghỉ nên không xuất hiện làm cột điểm danh của lớp
+  // Cột ngày 02/12 có mặt, ngày 09/12 đã bấm Nghỉ và ngày 30/12 tương lai chưa học đều KHÔNG xuất hiện làm cột điểm danh
   assert.match(matrixPage.body, /02\/12/);
   assert.doesNotMatch(matrixPage.body, />09\/12</);
+  assert.doesNotMatch(matrixPage.body, />30\/12</);
 
   // Kiểm tra dữ liệu JSON của Modal khi bấm tên Học sinh: Nguyễn An chỉ tính đúng 1 buổi (150.000đ), Trần Bình 0 buổi (1 vắng)
   const jsonMatch = matrixPage.body.match(
@@ -448,4 +449,50 @@ test('5. Trang Học sinh hiển thị ma trận tích buổi học theo tháng,
   assert.equal(anDetail.status, 200);
   assert.match(anDetail.body, /Thống kê buổi học theo từng tháng/);
   assert.match(anDetail.body, /150\.000đ/);
+});
+
+test('6. Buổi bấm Nghỉ tự động không tính điểm danh (kể cả đã đổi giờ), chỉ buổi đã qua giờ dạy mà quên chưa bấm mới nhắc', async () => {
+  const cls = await Class.findOne({ name: 'Hoá 11 Nhóm Tối' }).lean();
+  assert.ok(cls);
+
+  // Các buổi đã qua ngày (16/12, 23/12) đang planned -> trang Học phí hiện cảnh báo quên chưa bấm (2 buổi), KHÔNG đếm buổi tương lai 30/12 hay buổi Nghỉ 09/12
+  const tuitionBefore = await request('GET', '/tuition?month=2026-12');
+  assert.equal(tuitionBefore.status, 200);
+  assert.match(tuitionBefore.body, /quên chưa bấm/);
+  const csrf = extractCsrf(tuitionBefore.body);
+
+  // Giả sử giáo viên kéo đổi giờ buổi 09/12 (đang Nghỉ) sang 18:30 rồi bấm Sinh lịch lại -> KHÔNG được đẻ thêm buổi "Chưa điểm danh" trùng ngày 09/12
+  const sess09 = await Session.findOne({ class_id: cls._id, session_date: '2026-12-09' }).lean();
+  await request(
+    'POST',
+    `/schedule/sessions/${sess09._id}/move`,
+    { session_date: '2026-12-09', start_time: '18:30', end_time: '20:00' },
+    { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': csrf } }
+  );
+  await request('POST', '/schedule/generate', {
+    _csrf: csrf,
+    from_date: '2026-12-01',
+    to_date: '2026-12-31',
+    class_id: String(cls._id)
+  });
+  const countOn09 = await Session.countDocuments({ class_id: cls._id, session_date: '2026-12-09' });
+  assert.equal(countOn09, 1, 'Không được sinh đè thêm buổi planned trên ngày đã báo Nghỉ dù đã đổi giờ');
+
+  // Khi đánh dấu Nghỉ cho 2 buổi đã qua (16/12 và 23/12), cảnh báo chưa điểm danh trên /tuition biến mất hoàn toàn (dù ngày 30/12 tương lai vẫn đang planned)
+  const overdueSessions = await Session.find({
+    class_id: cls._id,
+    session_date: { $in: ['2026-12-16', '2026-12-23'] }
+  }).lean();
+  for (const s of overdueSessions) {
+    await request(
+      'POST',
+      `/schedule/sessions/${s._id}/quick-status`,
+      { action: 'cancel' },
+      { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': csrf } }
+    );
+  }
+
+  const tuitionAfter = await request('GET', '/tuition?month=2026-12');
+  assert.equal(tuitionAfter.status, 200);
+  assert.doesNotMatch(tuitionAfter.body, /quên chưa bấm/);
 });

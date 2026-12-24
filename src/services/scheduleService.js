@@ -1,6 +1,61 @@
 const db = require('../config/db');
 const { Class, Enrollment, Session, Attendance, Invoice, Student } = db.models;
-const { DAY_NAMES, todayISO } = require('../utils/format');
+const { DAY_NAMES, todayISO, currentTimeHHMM } = require('../utils/format');
+
+/**
+ * Kiểm tra một buổi học dự kiến (planned) đã qua giờ dạy hay chưa (buổi đã dạy nhưng quên chưa bấm Dạy / Nghỉ)
+ */
+function isSessionPastDue(sessionDate, endTime, refDate = todayISO(), refHm = currentTimeHHMM()) {
+  if (!sessionDate) return false;
+  if (sessionDate < refDate) return true;
+  if (sessionDate > refDate) return false;
+  return String(endTime || '23:59') <= refHm;
+}
+
+/**
+ * Tạo điều kiện lọc MongoDB chỉ lấy đúng các buổi ĐÃ QUA GIỜ DẠY mà quên chưa bấm Dạy / Nghỉ (status = 'planned').
+ * Tuyệt đối không lấy buổi đã bấm Nghỉ (cancelled), buổi đã bấm Dạy (completed), hoặc buổi tương lai chưa học.
+ */
+function buildOverduePlannedQuery( { fromDate = null, toDate = null, classId = null } = {} ) {
+  const today = todayISO();
+  const nowHm = currentTimeHHMM();
+
+  const pastOrTodayEnded = {
+    $or: [
+      { session_date: { $lt: today } },
+      { session_date: today, end_time: { $lte: nowHm } }
+    ]
+  };
+
+  const andClauses = [{ status: 'planned' }, pastOrTodayEnded];
+
+  if (fromDate || toDate) {
+    const rangeCond = {};
+    if (fromDate) rangeCond.$gte = fromDate;
+    if (toDate) rangeCond.$lte = toDate;
+    andClauses.push({ session_date: rangeCond });
+  }
+
+  if (classId === 'trial') {
+    andClauses.push({ class_id: null });
+  } else if (classId && db.isValidId(classId)) {
+    andClauses.push({ class_id: classId });
+  }
+
+  return { $and: andClauses };
+}
+
+/**
+ * Dọn sạch mọi bản ghi điểm danh còn sót trên các buổi đã đánh dấu Nghỉ (status = 'cancelled')
+ * Đảm bảo một khi đã bấm Nghỉ thì tuyệt đối không còn tính điểm danh hay học phí cho buổi đó.
+ */
+async function cleanupCancelledSessionAttendances() {
+  const cancelledSessions = await Session.find({ status: 'cancelled' }).select('_id').lean();
+  if (cancelledSessions.length === 0) return 0;
+  const ids = cancelledSessions.map((s) => s._id);
+  const delRes = await Attendance.deleteMany({ session_id: { $in: ids } });
+  return Number(delRes.deletedCount || 0);
+}
 
 class BusinessError extends Error {
   constructor(message, code = 'BUSINESS_ERROR', details = null) {
@@ -293,7 +348,7 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
       class_id: { $in: classIds },
       session_date: { $gte: fromDate, $lte: toDate }
     })
-      .select('class_id session_date start_time')
+      .select('class_id session_date start_time is_makeup')
       .lean(),
     Session.find({
       session_date: { $gte: fromDate, $lte: toDate },
@@ -307,6 +362,15 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
   const existingKeySet = new Set(
     existingClassSessions.map((s) => `${String(s.class_id)}|${s.session_date}|${s.start_time}`)
   );
+
+  // Đếm số buổi cố định (không phải dạy bù) đã có của lớp trong từng ngày (kể cả buổi đã kéo đổi giờ hoặc đã bấm Nghỉ)
+  // để không sinh đè thêm một buổi "Chưa điểm danh" trùng ngày đó nữa!
+  const nonMakeupCountByClassDate = new Map();
+  for (const s of existingClassSessions) {
+    if (s.is_makeup) continue;
+    const cdKey = `${String(s.class_id)}|${s.session_date}`;
+    nonMakeupCountByClassDate.set(cdKey, (nonMakeupCountByClassDate.get(cdKey) || 0) + 1);
+  }
 
   const activeByDate = new Map();
   for (const s of allActiveSessionsInRange) {
@@ -341,11 +405,15 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
         continue;
       }
 
-      for (const rule of cls.sortedRules) {
-        if (rule.day_of_week !== dow) continue;
+      const rulesToday = cls.sortedRules.filter((r) => r.day_of_week === dow);
+      if (rulesToday.length === 0) continue;
 
+      const cdKey = `${String(cls._id)}|${cursor}`;
+
+      for (const rule of rulesToday) {
         const key = `${String(cls._id)}|${cursor}|${rule.start_time}`;
-        if (existingKeySet.has(key)) {
+        const currentNonMakeupCount = nonMakeupCountByClassDate.get(cdKey) || 0;
+        if (existingKeySet.has(key) || currentNonMakeupCount >= rulesToday.length) {
           skippedExistingCount++;
           continue;
         }
@@ -368,6 +436,7 @@ async function generateSessionsForRange({ fromDate, toDate, classId = null }) {
         });
 
         existingKeySet.add(key);
+        nonMakeupCountByClassDate.set(cdKey, (nonMakeupCountByClassDate.get(cdKey) || 0) + 1);
         if (!activeByDate.has(cursor)) activeByDate.set(cursor, []);
         activeByDate.get(cursor).push({
           id: String(newId),
@@ -1107,6 +1176,9 @@ module.exports = {
   BusinessError,
   isValidISODate,
   isValidTime,
+  isSessionPastDue,
+  buildOverduePlannedQuery,
+  cleanupCancelledSessionAttendances,
   addDaysISO,
   getDayOfWeekISO,
   getWeekRange,

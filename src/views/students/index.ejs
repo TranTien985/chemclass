@@ -84,8 +84,11 @@
   }
 
   .att-mark-planned {
-    border: 1.5px dashed #cbd5e1;
-    background: #f8fafc;
+    border: 1.5px dashed #f59e0b;
+    background: #fef3c7;
+    color: #b45309;
+    font-size: 0.72rem;
+    text-decoration: none;
   }
 
   .att-mark-empty {
@@ -436,9 +439,9 @@
         <span class="att-mark att-mark-free" style="width: 17px; height: 17px;"></span>
         Không tính phí
       </span>
-      <span class="att-legend-item">
-        <span class="att-mark att-mark-planned" style="width: 17px; height: 17px;"></span>
-        Dự kiến
+      <span class="att-legend-item" title="Chỉ hiện với buổi đã qua giờ dạy mà quên chưa bấm Dạy hoặc Nghỉ">
+        <span class="att-mark att-mark-planned" style="width: 18px; height: 18px;">?</span>
+        Quên chưa bấm
       </span>
     </div>
   </div>
@@ -543,7 +546,7 @@
                     <% } else if (cell.state === 'free') { %>
                       <span class="att-mark att-mark-free"></span>
                     <% } else if (cell.state === 'planned') { %>
-                      <span class="att-mark att-mark-planned"></span>
+                      <a href="/schedule/sessions/<%= cell.sessionId || '' %>" class="att-mark att-mark-planned">?</a>
                     <% } else { %>
                       <span class="att-mark-empty">·</span>
                     <% } %>
@@ -849,8 +852,8 @@
             st.month_free_sessions > 0
               ? '+ ' + st.month_free_sessions + ' buổi không tính phí'
               : st.month_planned_sessions > 0
-                ? 'Còn ' + st.month_planned_sessions + ' buổi dự kiến'
-                : 'Đã loại trừ các buổi báo Nghỉ';
+                ? 'Có ' + st.month_planned_sessions + ' buổi quên chưa bấm Dạy/Nghỉ'
+                : 'Buổi báo Nghỉ tự động không tính';
 
           elMonthAbsent.textContent = st.month_absent_sessions + ' buổi vắng';
           elAlltimeRate.textContent =
@@ -934,7 +937,7 @@
                 badge.textContent = 'Không tính phí';
               } else {
                 badge.className = 'badge bg-warning-subtle text-warning-emphasis border';
-                badge.textContent = 'Dự kiến';
+                badge.textContent = 'Quên chưa bấm';
               }
               tdState.appendChild(badge);
 
