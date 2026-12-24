@@ -942,7 +942,7 @@
                         <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt, <%= s.absent_count %> vắng)</span>
                       <% } %>
                     <% } else if (s.status === 'cancelled') { %>
-                      <span class="badge bg-secondary">Đã huỷ / Nghỉ</span>
+                      <span class="badge bg-secondary">Đã nghỉ (không điểm danh)</span>
                     <% } else { %>
                       <span class="badge bg-warning-subtle text-warning-emphasis border">Chưa điểm danh</span>
                     <% } %>
@@ -955,13 +955,15 @@
                         <button type="submit" name="action" value="teach" class="btn btn-sm <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success' %>" title="Tích Dạy & điểm danh có mặt">
                           Dạy
                         </button>
-                        <button type="submit" name="action" value="cancel" class="btn btn-sm <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>" title="Tích Nghỉ (0đ)">
+                        <button type="submit" name="action" value="cancel" class="btn btn-sm <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>" title="Tích Nghỉ (không điểm danh, 0đ)">
                           Nghỉ
                         </button>
                       </form>
-                      <a href="/schedule/sessions/<%= s.id %>" class="btn btn-sm <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %>">
-                        <%= s.status === 'planned' ? 'Điểm danh' : 'Chi tiết' %>
-                      </a>
+                      <% if (s.status !== 'cancelled') { %>
+                        <a href="/schedule/sessions/<%= s.id %>" class="btn btn-sm <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %>">
+                          <%= s.status === 'planned' ? 'Điểm danh' : 'Chi tiết' %>
+                        </a>
+                      <% } %>
                     </div>
                   </td>
                 </tr>

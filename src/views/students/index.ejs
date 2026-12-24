@@ -1,49 +1,361 @@
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+<style>
+  /* ================= BẢNG THỐNG KÊ BUỔI HỌC & HỌC PHÍ HỌC SINH (MATRIX VIEW) ================= */
+  .att-sheet-card {
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 18px;
+    box-shadow: 0 8px 28px rgba(15, 23, 42, 0.05);
+    padding: 1.25rem 1.35rem;
+  }
+
+  .att-sheet-title {
+    font-size: 1.22rem;
+    font-weight: 800;
+    letter-spacing: 0.01em;
+    color: #0f172a;
+    text-transform: uppercase;
+    margin-bottom: 0.15rem;
+  }
+
+  .att-sheet-subtitle {
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: #0284c7;
+  }
+
+  .att-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.85rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: #475569;
+  }
+
+  .att-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.38rem;
+  }
+
+  /* Ký hiệu điểm danh trực quan (Có mặt / Vắng / Không tính phí / Dự kiến) */
+  .att-mark {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    position: relative;
+    vertical-align: middle;
+  }
+
+  .att-mark-present {
+    background: #0284c7;
+    color: #ffffff;
+    box-shadow: 0 2px 5px rgba(2, 132, 199, 0.28);
+  }
+
+  .att-mark-present .att-multi-badge {
+    position: absolute;
+    top: -5px;
+    right: -7px;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 0.56rem;
+    padding: 1px 3.5px;
+    border-radius: 999px;
+    line-height: 1.1;
+  }
+
+  .att-mark-absent {
+    color: #94a3b8;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .att-mark-free {
+    border: 2px solid #475569;
+    background: transparent;
+  }
+
+  .att-mark-planned {
+    border: 1.5px dashed #cbd5e1;
+    background: #f8fafc;
+  }
+
+  .att-mark-empty {
+    color: #e2e8f0;
+    font-size: 0.85rem;
+  }
+
+  /* Bảng ma trận có cố định cột Tên bên trái & Số buổi / Học phí bên phải khi cuộn ngang */
+  .att-matrix-wrap {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    overflow: auto;
+    max-width: 100%;
+    scrollbar-width: thin;
+  }
+
+  .att-matrix-table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    margin-bottom: 0;
+    font-size: 0.85rem;
+  }
+
+  .att-matrix-table thead th {
+    background: #eff6ff;
+    color: #1e3a8a;
+    font-weight: 700;
+    border-bottom: 1px solid #dbeafe;
+    padding: 0.6rem 0.45rem;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .att-matrix-table tbody td {
+    padding: 0.62rem 0.45rem;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+    background: #ffffff;
+    transition: background-color 0.12s ease;
+  }
+
+  .att-matrix-table tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .att-matrix-table tbody tr:hover td {
+    background: #f8fafc;
+  }
+
+  .att-matrix-table tbody tr.table-primary td {
+    background: #eff6ff !important;
+  }
+
+  .att-matrix-table tfoot td {
+    background: #f8fafc;
+    border-top: 2px solid #e2e8f0;
+    padding: 0.65rem 0.55rem;
+    font-weight: 700;
+  }
+
+  .att-col-check {
+    position: sticky;
+    left: 0;
+    z-index: 4;
+    width: 38px;
+    min-width: 38px;
+    text-align: center;
+  }
+
+  .att-col-stt {
+    position: sticky;
+    left: 38px;
+    z-index: 4;
+    width: 42px;
+    min-width: 42px;
+    text-align: center;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-col-name {
+    position: sticky;
+    left: 80px;
+    z-index: 4;
+    min-width: 195px;
+    max-width: 250px;
+    border-right: 1px solid #e2e8f0;
+  }
+
+  .att-matrix-table thead th.att-col-check,
+  .att-matrix-table thead th.att-col-stt,
+  .att-matrix-table thead th.att-col-name {
+    z-index: 6;
+  }
+
+  .att-date-th {
+    min-width: 46px;
+    text-align: center;
+    line-height: 1.18;
+  }
+
+  .att-date-dow {
+    display: block;
+    font-size: 0.67rem;
+    font-weight: 700;
+    color: #64748b;
+    text-transform: uppercase;
+  }
+
+  .att-date-ddmm {
+    display: block;
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .att-col-sessions {
+    min-width: 72px;
+    text-align: center;
+    font-weight: 800;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    border-left: 1px solid #e2e8f0;
+  }
+
+  .att-col-tuition {
+    min-width: 118px;
+    text-align: right;
+    padding-right: 0.85rem !important;
+    font-weight: 800;
+    color: #0369a1;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  /* Nút bấm vào tên học sinh mở nhanh Hồ sơ & Thống kê buổi học */
+  .student-name-btn {
+    border: none;
+    background: transparent;
+    padding: 0;
+    text-align: left;
+    font-weight: 700;
+    color: #0f172a;
+    font-size: 0.9rem;
+    cursor: pointer;
+    transition: color 0.15s ease;
+  }
+
+  .student-name-btn:hover {
+    color: #0284c7;
+    text-decoration: underline;
+  }
+
+  .unpaid-tag-pill {
+    display: inline-block;
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #fde68a;
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    vertical-align: middle;
+  }
+
+  /* Thẻ chân trang Ngân hàng & Giáo viên (giống Ảnh 1) */
+  .att-bank-footer {
+    margin-top: 1rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    padding: 0.9rem 1.15rem;
+    background: #f8fafc;
+  }
+</style>
+
+<!-- Thanh tiêu đề & nút Thêm Học sinh -->
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <div>
-    <h2 class="h5 fw-bold mb-1">Danh sách Học sinh</h2>
+    <h2 class="h5 fw-bold mb-0">Thống kê Buổi học & Danh sách Học sinh</h2>
     <div class="text-muted small">
-      Đang học: <strong><%= counts.active_count %></strong> · Đã nghỉ: <strong><%= counts.inactive_count %></strong>
+      Đang học: <strong><%= counts.active_count %></strong> · Đã nghỉ: <strong><%= counts.inactive_count %></strong> · Bấm vào <strong>tên học sinh</strong> để xem nhanh thông tin & lịch sử điểm danh.
     </div>
   </div>
-  <a href="/students/new" class="btn btn-chem">
+  <a href="/students/new" class="btn btn-sm btn-chem px-3 py-2">
     <i class="bi bi-person-plus-fill me-1"></i> Thêm Học sinh
   </a>
 </div>
 
-<!-- Bộ lọc & Tìm kiếm -->
-<div class="card-clean p-3 mb-4">
-  <form action="/students" method="GET" class="row g-2 align-items-center">
-    <div class="col-md-5">
-      <div class="input-group">
+<!-- Thanh Bộ lọc Tháng + Lớp học + Tìm kiếm -->
+<div class="card-clean p-3 mb-3">
+  <form id="students-filter-form" action="/students" method="GET" class="row g-2 align-items-center">
+    <!-- Chọn Tháng thống kê -->
+    <div class="col-12 col-md-auto d-flex align-items-center gap-1">
+      <a
+        href="/students?month=<%= monthRange.prevMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %><%= filters.status !== 'active' ? '&status=' + filters.status : '' %><%= filters.grade ? '&grade=' + encodeURIComponent(filters.grade) : '' %><%= filters.q ? '&q=' + encodeURIComponent(filters.q) : '' %>"
+        class="btn btn-sm btn-outline-secondary"
+        title="Tháng trước"
+      >
+        <i class="bi bi-chevron-left"></i>
+      </a>
+      <input
+        type="month"
+        id="students-month-input"
+        name="month"
+        class="form-control form-control-sm fw-semibold"
+        value="<%= monthKey %>"
+        style="width: 148px;"
+        aria-label="Chọn tháng thống kê"
+      >
+      <a
+        href="/students?month=<%= monthRange.nextMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %><%= filters.status !== 'active' ? '&status=' + filters.status : '' %><%= filters.grade ? '&grade=' + encodeURIComponent(filters.grade) : '' %><%= filters.q ? '&q=' + encodeURIComponent(filters.q) : '' %>"
+        class="btn btn-sm btn-outline-secondary"
+        title="Tháng sau"
+      >
+        <i class="bi bi-chevron-right"></i>
+      </a>
+    </div>
+
+    <!-- Chọn Lớp học -->
+    <div class="col-12 col-md-3">
+      <select name="classId" class="form-select form-select-sm students-auto-submit" aria-label="Lọc theo lớp học">
+        <option value="">Tất cả các lớp (<%= activeClasses.length %> lớp)</option>
+        <% activeClasses.forEach(c => { %>
+          <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>>
+            <%= c.name %>
+          </option>
+        <% }) %>
+      </select>
+    </div>
+
+    <!-- Tìm kiếm tên / SĐT -->
+    <div class="col-12 col-md">
+      <div class="input-group input-group-sm">
         <span class="input-group-text bg-light"><i class="bi bi-search"></i></span>
         <input
           type="text"
           name="q"
           class="form-control"
           value="<%= filters.q %>"
-          placeholder="Tìm theo tên HS, trường, SĐT HS hoặc SĐT phụ huynh..."
+          placeholder="Tìm tên HS, trường, SĐT phụ huynh..."
         >
       </div>
     </div>
-    <div class="col-md-3">
-      <select name="status" class="form-select">
+
+    <!-- Trạng thái & Khối -->
+    <div class="col-6 col-md-auto">
+      <select name="status" class="form-select form-select-sm students-auto-submit" aria-label="Trạng thái học sinh">
         <option value="active" <%= filters.status === 'active' ? 'selected' : '' %>>Đang học (<%= counts.active_count %>)</option>
-        <option value="inactive" <%= filters.status === 'inactive' ? 'selected' : '' %>>Đã nghỉ / Lưu trữ (<%= counts.inactive_count %>)</option>
+        <option value="inactive" <%= filters.status === 'inactive' ? 'selected' : '' %>>Đã nghỉ (<%= counts.inactive_count %>)</option>
         <option value="all" <%= filters.status === 'all' ? 'selected' : '' %>>Tất cả (<%= counts.total_count %>)</option>
       </select>
     </div>
-    <div class="col-md-2">
-      <select name="grade" class="form-select">
+
+    <div class="col-6 col-md-auto">
+      <select name="grade" class="form-select form-select-sm students-auto-submit" aria-label="Khối lớp">
         <option value="">Tất cả khối</option>
         <% ['8','9','10','11','12','Ôn thi ĐH'].forEach(g => { %>
-          <option value="<%= g %>" <%= filters.grade === g ? 'selected' : '' %>>Lớp <%= g %></option>
+          <option value="<%= g %>" <%= filters.grade === g ? 'selected' : '' %>><%= g === 'Ôn thi ĐH' ? g : 'Lớp ' + g %></option>
         <% }) %>
       </select>
     </div>
-    <div class="col-md-2 d-flex gap-2">
-      <button type="submit" class="btn btn-dark flex-grow-1">Lọc</button>
-      <% if (filters.q || filters.grade || filters.status !== 'active') { %>
-        <a href="/students" class="btn btn-outline-secondary" title="Xoá bộ lọc"><i class="bi bi-x-lg"></i></a>
+
+    <div class="col-12 col-md-auto d-flex gap-1">
+      <button type="submit" class="btn btn-sm btn-dark px-3">Lọc</button>
+      <% if (filters.q || filters.grade || filters.status !== 'active' || selectedClassId) { %>
+        <a href="/students?month=<%= monthKey %>" class="btn btn-sm btn-outline-secondary" title="Đặt lại bộ lọc">
+          <i class="bi bi-x-lg"></i>
+        </a>
       <% } %>
     </div>
   </form>
@@ -95,22 +407,56 @@
   </div>
 <% } %>
 
-<!-- Bảng danh sách -->
-<div class="card-clean overflow-hidden">
+<!-- BẢNG PHIẾU THỐNG KÊ BUỔI HỌC & HỌC PHÍ THÁNG (GIAO DIỆN MA TRẬN TRỰC QUAN) -->
+<div class="att-sheet-card">
+  <!-- Đầu bảng: Tiêu đề Tháng + Tên Lớp & Chú thích kí hiệu -->
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+    <div>
+      <div class="att-sheet-title">HỌC PHÍ & ĐIỂM DANH THÁNG <%= monthDisplay %></div>
+      <div class="att-sheet-subtitle">
+        <% if (selectedClass) { %>
+          <%= selectedClass.name %> (<%= formatVND(selectedClass.fee_per_session) %>/buổi)
+        <% } else { %>
+          Tất cả học sinh (<%= students.length %> HS) · Các buổi đánh dấu Nghỉ đã tự động loại trừ
+        <% } %>
+      </div>
+    </div>
+
+    <!-- Chú thích ký hiệu (giống Ảnh 1) -->
+    <div class="att-legend">
+      <span class="att-legend-item">
+        <span class="att-mark att-mark-present" style="width: 18px; height: 18px; font-size: 0.68rem;"><i class="bi bi-check-lg"></i></span>
+        Có mặt
+      </span>
+      <span class="att-legend-item">
+        <span class="att-mark att-mark-absent" style="width: 18px; height: 18px;">—</span>
+        Vắng
+      </span>
+      <span class="att-legend-item">
+        <span class="att-mark att-mark-free" style="width: 17px; height: 17px;"></span>
+        Không tính phí
+      </span>
+      <span class="att-legend-item">
+        <span class="att-mark att-mark-planned" style="width: 17px; height: 17px;"></span>
+        Dự kiến
+      </span>
+    </div>
+  </div>
+
   <% if (students.length === 0) { %>
-    <div class="text-center py-5 text-muted">
+    <div class="text-center py-5 text-muted border rounded-3 bg-light">
       <i class="bi bi-people fs-1 d-block mb-2 opacity-50"></i>
-      <div class="mb-3">Chưa có học sinh nào phù hợp với bộ lọc.</div>
+      <div class="mb-3">Chưa có học sinh nào phù hợp với bộ lọc hiện tại.</div>
       <a href="/students/new" class="btn btn-sm btn-chem">
-        <i class="bi bi-person-plus-fill me-1"></i> Thêm học sinh đầu tiên
+        <i class="bi bi-person-plus-fill me-1"></i> Thêm học sinh mới
       </a>
     </div>
   <% } else { %>
-    <div class="table-responsive">
-      <table class="table table-hover align-middle mb-0">
-        <thead class="table-light">
+    <div class="att-matrix-wrap">
+      <table class="att-matrix-table">
+        <thead>
           <tr>
-            <th style="width: 44px;" class="text-center">
+            <th class="att-col-check">
               <input
                 type="checkbox"
                 id="select-all-students"
@@ -119,18 +465,31 @@
                 aria-label="Chọn tất cả học sinh"
               >
             </th>
-            <th>Học sinh</th>
-            <th>Khối / Trường</th>
-            <th>Phụ huynh & Zalo</th>
-            <th>Số lớp đang học</th>
-            <th>Trạng thái</th>
-            <th class="text-end">Thao tác</th>
+            <th class="att-col-stt">STT</th>
+            <th class="att-col-name">Họ tên</th>
+
+            <% if (dateColumns.length === 0) { %>
+              <th class="text-center text-muted fw-normal small px-3">
+                Tháng <%= monthDisplay %> chưa có buổi học nào được ghi nhận
+              </th>
+            <% } else { %>
+              <% dateColumns.forEach(col => { %>
+                <th class="att-date-th" title="Ngày <%= col.ddmm %><%= col.timeLabel ? ' (' + col.timeLabel + ')' : '' %>">
+                  <span class="att-date-dow"><%= col.dowLabel %></span>
+                  <span class="att-date-ddmm"><%= col.ddmm %></span>
+                </th>
+              <% }) %>
+            <% } %>
+
+            <th class="att-col-sessions">Số buổi</th>
+            <th class="att-col-tuition">Học phí</th>
           </tr>
         </thead>
+
         <tbody>
-          <% students.forEach(st => { %>
+          <% students.forEach((st, idx) => { %>
             <tr data-student-row="<%= st.id %>">
-              <td class="text-center">
+              <td class="att-col-check">
                 <input
                   type="checkbox"
                   class="form-check-input student-row-check"
@@ -138,66 +497,483 @@
                   aria-label="Chọn <%= st.full_name %>"
                 >
               </td>
-              <td>
-                <a href="/students/<%= st.id %>" class="fw-semibold text-decoration-none text-dark">
-                  <%= st.full_name %>
-                </a>
-                <% if (st.student_phone) { %>
-                  <div class="small text-muted"><i class="bi bi-telephone me-1"></i><%= st.student_phone %></div>
-                <% } %>
-              </td>
-              <td>
-                <% if (st.grade) { %>
-                  <span class="badge bg-light text-dark border">Lớp <%= st.grade %></span>
-                <% } %>
-                <div class="small text-muted mt-1"><%= st.school || '—' %></div>
-              </td>
-              <td>
-                <div class="fw-medium"><%= st.parent_name || '—' %></div>
-                <% if (st.parent_phone) { %>
-                  <div class="small text-primary"><%= st.parent_phone %></div>
-                <% } %>
-              </td>
-              <td>
-                <span class="badge bg-info bg-opacity-10 text-info border border-info-subtle px-2 py-1">
-                  <%= st.active_classes_count %> lớp
-                </span>
-              </td>
-              <td>
-                <% if (st.status === 'active') { %>
-                  <span class="badge bg-success-subtle text-success border border-success-subtle">Đang học</span>
-                <% } else { %>
-                  <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Đã nghỉ</span>
-                <% } %>
-              </td>
-              <td class="text-end">
-                <div class="d-inline-flex align-items-center justify-content-end gap-1">
-                  <a href="/students/<%= st.id %>" class="btn btn-sm btn-outline-primary">Chi tiết</a>
-                  <a href="/students/<%= st.id %>/edit" class="btn btn-sm btn-outline-secondary">Sửa</a>
-                  <form
-                    action="/students/<%= st.id %>/delete"
-                    method="POST"
-                    class="m-0 d-inline"
-                    onsubmit="return confirm('Xoá vĩnh viễn học sinh &quot;<%= st.full_name %>&quot; cùng toàn bộ điểm danh và phiếu học phí của em này?')"
+              <td class="att-col-stt"><%= idx + 1 %></td>
+              <td class="att-col-name">
+                <div class="d-flex flex-wrap align-items-center gap-1">
+                  <button
+                    type="button"
+                    class="student-name-btn student-info-trigger"
+                    data-student-id="<%= st.id %>"
+                    title="Bấm để xem thông tin chi tiết & thống kê buổi học của <%= st.full_name %>"
                   >
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>">
-                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá học sinh">
-                      <i class="bi bi-trash"></i>
-                    </button>
-                  </form>
+                    <%= st.full_name %>
+                  </button>
+                  <% if (st.unpaid_label) { %>
+                    <span class="unpaid-tag-pill"><%= st.unpaid_label %></span>
+                  <% } %>
+                  <% if (st.status !== 'active') { %>
+                    <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.62rem;">Đã nghỉ</span>
+                  <% } %>
                 </div>
+                <% if (!selectedClass && st.active_classes_list && st.active_classes_list.length > 0) { %>
+                  <div class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 225px;">
+                    <%= st.active_classes_list.map(c => c.name).join(', ') %>
+                  </div>
+                <% } else if (st.grade || st.school) { %>
+                  <div class="text-muted text-truncate" style="font-size: 0.72rem; max-width: 225px;">
+                    <%= st.grade ? 'Khối ' + st.grade : '' %><%= st.grade && st.school ? ' · ' : '' %><%= st.school || '' %>
+                  </div>
+                <% } %>
               </td>
+
+              <% if (dateColumns.length === 0) { %>
+                <td class="text-center text-muted small">—</td>
+              <% } else { %>
+                <% st.matrix_cells.forEach(cell => { %>
+                  <td class="text-center" title="<%= cell.tooltip || '' %>">
+                    <% if (cell.state === 'present') { %>
+                      <span class="att-mark att-mark-present">
+                        <i class="bi bi-check-lg"></i>
+                        <% if (cell.count > 1) { %>
+                          <span class="att-multi-badge">×<%= cell.count %></span>
+                        <% } %>
+                      </span>
+                    <% } else if (cell.state === 'absent') { %>
+                      <span class="att-mark att-mark-absent">—</span>
+                    <% } else if (cell.state === 'free') { %>
+                      <span class="att-mark att-mark-free"></span>
+                    <% } else if (cell.state === 'planned') { %>
+                      <span class="att-mark att-mark-planned"></span>
+                    <% } else { %>
+                      <span class="att-mark-empty">·</span>
+                    <% } %>
+                  </td>
+                <% }) %>
+              <% } %>
+
+              <td class="att-col-sessions"><%= st.month_paid_sessions %></td>
+              <td class="att-col-tuition"><%= st.month_tuition_formatted %></td>
             </tr>
           <% }) %>
         </tbody>
+
+        <tfoot>
+          <tr>
+            <td colspan="3" class="att-col-check text-start ps-3" style="left: 0;">
+              Tổng cộng tháng <%= monthDisplay %> (<%= students.length %> học sinh)
+            </td>
+            <td colspan="<%= Math.max(1, dateColumns.length) %>"></td>
+            <td class="text-center text-dark"><%= summaryTotals.totalSessions %></td>
+            <td class="text-end pe-3 text-primary"><%= formatVND(summaryTotals.totalTuition) %></td>
+          </tr>
+        </tfoot>
       </table>
+    </div>
+  <% } %>
+
+  <!-- Khung thông tin Ngân hàng & Liên hệ Giáo viên ở cuối bảng (giống Ảnh 1) -->
+  <% if (appSettings && (appSettings.bank_account_no || appSettings.tutor_name)) { %>
+    <div class="att-bank-footer d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div class="d-flex align-items-center gap-3">
+        <% if (appSettings.bank_name && appSettings.bank_account_no) { %>
+          <dl class="row small mb-0 gy-1" style="min-width: 260px;">
+            <dt class="col-5 text-muted fw-normal">Ngân hàng</dt>
+            <dd class="col-7 fw-bold text-uppercase mb-0"><%= appSettings.bank_name %></dd>
+            <dt class="col-5 text-muted fw-normal">Số tài khoản</dt>
+            <dd class="col-7 fw-bold text-primary mb-0"><%= appSettings.bank_account_no %></dd>
+            <% if (appSettings.bank_account_name) { %>
+              <dt class="col-5 text-muted fw-normal">Chủ tài khoản</dt>
+              <dd class="col-7 fw-bold text-uppercase mb-0"><%= appSettings.bank_account_name %></dd>
+            <% } %>
+          </dl>
+        <% } else { %>
+          <div class="small text-muted">
+            Chưa cấu hình tài khoản ngân hàng. <a href="/settings">Cập nhật tại Cài đặt</a>
+          </div>
+        <% } %>
+      </div>
+
+      <div class="text-md-end">
+        <div class="fw-bold text-dark">GV. <%= appSettings.tutor_name || 'Gia Sư Hoá' %></div>
+        <% if (appSettings.tutor_phone) { %>
+          <div class="small text-muted">SĐT: <strong><%= appSettings.tutor_phone %></strong></div>
+        <% } %>
+      </div>
     </div>
   <% } %>
 </div>
 
-<% if (students.length > 0) { %>
-  <script>
-    (function () {
+<!-- MODAL HIỂN THỊ THÔNG TIN HỌC SINH & THỐNG KÊ BUỔI HỌC KHI BẤM VÀO TÊN HỌC SINH -->
+<div class="modal fade" id="studentInfoModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content border-0 shadow-lg" style="border-radius: 18px;">
+      <div class="modal-header border-bottom pb-3">
+        <div class="d-flex align-items-center gap-3">
+          <div
+            id="st-modal-avatar"
+            class="rounded-circle bg-primary text-white fw-bold d-inline-flex align-items-center justify-content-center"
+            style="width: 46px; height: 46px; font-size: 1.15rem;"
+          >
+            H
+          </div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h5 class="modal-title fw-bold mb-0" id="st-modal-name">Học sinh</h5>
+              <span id="st-modal-status" class="badge bg-success-subtle text-success">Đang học</span>
+            </div>
+            <div class="small text-muted" id="st-modal-sub">Khối — · Trường —</div>
+          </div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+
+      <div class="modal-body">
+        <!-- 3 thẻ thống kê buổi học & học phí của học sinh -->
+        <div class="row g-2 mb-3">
+          <div class="col-4">
+            <div class="border rounded-3 p-2 px-3 bg-primary bg-opacity-10 border-primary-subtle h-100">
+              <div class="small text-muted">Có mặt tháng <%= monthDisplay %></div>
+              <div class="fs-5 fw-bold text-primary" id="st-modal-month-present">0 buổi</div>
+              <div class="text-muted" style="font-size: 0.72rem;" id="st-modal-free-hint"></div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="border rounded-3 p-2 px-3 bg-light h-100">
+              <div class="small text-muted">Vắng & Tỷ lệ chuyên cần</div>
+              <div class="fs-5 fw-bold text-dark" id="st-modal-month-absent">0 vắng</div>
+              <div class="text-muted" style="font-size: 0.72rem;" id="st-modal-alltime-rate">Tích luỹ: 100%</div>
+            </div>
+          </div>
+          <div class="col-4">
+            <div class="border rounded-3 p-2 px-3 bg-success bg-opacity-10 border-success-subtle h-100">
+              <div class="small text-muted">Học phí tháng <%= monthDisplay %></div>
+              <div class="fs-5 fw-bold text-success" id="st-modal-month-tuition">0đ</div>
+              <div class="text-warning-emphasis fw-semibold" style="font-size: 0.72rem;" id="st-modal-unpaid-note"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Thông tin cá nhân, Phụ huynh Zalo & Lớp đang học -->
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <div class="border rounded-3 p-3 h-100">
+              <div class="fw-bold small text-uppercase text-muted mb-2">
+                <i class="bi bi-person-vcard me-1 text-primary"></i>Thông tin liên hệ
+              </div>
+              <dl class="row small mb-0 gy-2">
+                <dt class="col-5 text-muted">SĐT Học sinh</dt>
+                <dd class="col-7 fw-medium mb-0" id="st-modal-phone">—</dd>
+
+                <dt class="col-5 text-muted">Phụ huynh</dt>
+                <dd class="col-7 fw-medium mb-0" id="st-modal-parent-name">—</dd>
+
+                <dt class="col-5 text-muted">SĐT / Zalo PH</dt>
+                <dd class="col-7 mb-0">
+                  <span id="st-modal-parent-phone" class="fw-semibold text-primary">—</span>
+                  <a
+                    id="st-modal-zalo-link"
+                    href="#"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="btn btn-xs btn-outline-primary py-0 px-2 ms-1 small d-none"
+                  >
+                    Chat Zalo
+                  </a>
+                </dd>
+
+                <dt class="col-5 text-muted">Ghi chú</dt>
+                <dd class="col-7 text-break mb-0" id="st-modal-note">—</dd>
+              </dl>
+            </div>
+          </div>
+
+          <div class="col-md-6">
+            <div class="border rounded-3 p-3 h-100">
+              <div class="fw-bold small text-uppercase text-muted mb-2">
+                <i class="bi bi-journal-bookmark-fill me-1 text-info"></i>Lớp học đang tham gia
+              </div>
+              <div id="st-modal-classes-list" class="d-flex flex-column gap-2 small"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Chi tiết từng buổi học của học sinh trong tháng -->
+        <div>
+          <div class="fw-bold small text-uppercase text-muted mb-2">
+            <i class="bi bi-calendar2-check me-1 text-success"></i>Chi tiết các buổi học tháng <%= monthDisplay %> (không tính buổi báo Nghỉ)
+          </div>
+          <div class="table-responsive border rounded-3" style="max-height: 230px;">
+            <table class="table table-sm align-middle mb-0 small">
+              <thead class="table-light sticky-top">
+                <tr>
+                  <th>Ngày</th>
+                  <th>Giờ</th>
+                  <th>Lớp</th>
+                  <th>Trạng thái</th>
+                  <th class="text-end">Học phí</th>
+                </tr>
+              </thead>
+              <tbody id="st-modal-sessions-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer justify-content-between bg-light">
+        <form id="st-modal-delete-form" action="/students/0/delete" method="POST" class="m-0">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <button type="submit" class="btn btn-sm btn-outline-danger">
+            <i class="bi bi-trash me-1"></i> Xoá học sinh
+          </button>
+        </form>
+
+        <div class="d-flex gap-2">
+          <a id="st-modal-edit-link" href="/students" class="btn btn-sm btn-outline-secondary">
+            <i class="bi bi-pencil-square me-1"></i> Sửa thông tin
+          </a>
+          <a id="st-modal-detail-link" href="/students" class="btn btn-sm btn-chem">
+            <i class="bi bi-box-arrow-up-right me-1"></i> Hồ sơ đầy đủ
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<%
+  const modalDataset = {};
+  students.forEach(st => {
+    modalDataset[st.id] = {
+      id: st.id,
+      full_name: st.full_name,
+      status: st.status,
+      grade: st.grade || '',
+      school: st.school || '',
+      student_phone: st.student_phone || '',
+      parent_name: st.parent_name || '',
+      parent_phone: st.parent_phone || '',
+      note: st.note || '',
+      unpaid_label: st.unpaid_label || '',
+      active_classes_list: st.active_classes_list || [],
+      month_paid_sessions: st.month_paid_sessions,
+      month_free_sessions: st.month_free_sessions,
+      month_absent_sessions: st.month_absent_sessions,
+      month_planned_sessions: st.month_planned_sessions,
+      month_tuition_formatted: st.month_tuition_formatted,
+      all_time_present: st.all_time_present,
+      all_time_absent: st.all_time_absent,
+      attendance_rate: st.attendance_rate,
+      month_session_details: st.month_session_details || []
+    };
+  });
+%>
+<script type="application/json" id="students-modal-json"><%- JSON.stringify(modalDataset).replace(/</g, '\\u003c') %></script>
+
+<script>
+  (function () {
+    document.addEventListener('DOMContentLoaded', function () {
+      // 1. Tự động lọc khi đổi Tháng / Lớp / Trạng thái / Khối
+      const filterForm = document.getElementById('students-filter-form');
+      const monthInput = document.getElementById('students-month-input');
+      if (monthInput && filterForm) {
+        monthInput.addEventListener('change', function () {
+          filterForm.submit();
+        });
+      }
+      document.querySelectorAll('.students-auto-submit').forEach(function (sel) {
+        sel.addEventListener('change', function () {
+          if (filterForm) filterForm.submit();
+        });
+      });
+
+      // 2. Bấm vào tên học sinh -> Mở ngay Modal Thông tin & Thống kê buổi học (0ms)
+      const jsonEl = document.getElementById('students-modal-json');
+      let studentMap = {};
+      if (jsonEl) {
+        try {
+          studentMap = JSON.parse(jsonEl.textContent || '{}');
+        } catch (_) {
+          studentMap = {};
+        }
+      }
+
+      const infoModalEl = document.getElementById('studentInfoModal');
+      const infoModal = infoModalEl ? new bootstrap.Modal(infoModalEl) : null;
+      let currentModalStudentName = '';
+
+      const elAvatar = document.getElementById('st-modal-avatar');
+      const elName = document.getElementById('st-modal-name');
+      const elStatus = document.getElementById('st-modal-status');
+      const elSub = document.getElementById('st-modal-sub');
+      const elMonthPresent = document.getElementById('st-modal-month-present');
+      const elFreeHint = document.getElementById('st-modal-free-hint');
+      const elMonthAbsent = document.getElementById('st-modal-month-absent');
+      const elAlltimeRate = document.getElementById('st-modal-alltime-rate');
+      const elMonthTuition = document.getElementById('st-modal-month-tuition');
+      const elUnpaidNote = document.getElementById('st-modal-unpaid-note');
+      const elPhone = document.getElementById('st-modal-phone');
+      const elParentName = document.getElementById('st-modal-parent-name');
+      const elParentPhone = document.getElementById('st-modal-parent-phone');
+      const elZaloLink = document.getElementById('st-modal-zalo-link');
+      const elNote = document.getElementById('st-modal-note');
+      const elClassesList = document.getElementById('st-modal-classes-list');
+      const elSessionsTbody = document.getElementById('st-modal-sessions-tbody');
+      const elEditLink = document.getElementById('st-modal-edit-link');
+      const elDetailLink = document.getElementById('st-modal-detail-link');
+      const elDeleteForm = document.getElementById('st-modal-delete-form');
+
+      document.querySelectorAll('.student-info-trigger').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          const st = studentMap[btn.dataset.studentId];
+          if (!st || !infoModal) return;
+
+          currentModalStudentName = st.full_name;
+          const initial = (st.full_name || 'H').trim().charAt(0).toUpperCase();
+          elAvatar.textContent = initial;
+          elName.textContent = st.full_name;
+
+          if (st.status === 'active') {
+            elStatus.className = 'badge bg-success-subtle text-success border border-success-subtle';
+            elStatus.textContent = 'Đang học';
+          } else {
+            elStatus.className = 'badge bg-secondary-subtle text-secondary border';
+            elStatus.textContent = 'Đã nghỉ';
+          }
+
+          const gradePart = st.grade ? 'Lớp ' + st.grade : 'Chưa rõ khối';
+          const schoolPart = st.school ? st.school : 'Chưa cập nhật trường';
+          elSub.textContent = gradePart + ' · ' + schoolPart;
+
+          elMonthPresent.textContent = st.month_paid_sessions + ' buổi';
+          elFreeHint.textContent =
+            st.month_free_sessions > 0
+              ? '+ ' + st.month_free_sessions + ' buổi không tính phí'
+              : st.month_planned_sessions > 0
+                ? 'Còn ' + st.month_planned_sessions + ' buổi dự kiến'
+                : 'Đã loại trừ các buổi báo Nghỉ';
+
+          elMonthAbsent.textContent = st.month_absent_sessions + ' buổi vắng';
+          elAlltimeRate.textContent =
+            'Tích luỹ: ' + st.all_time_present + ' có mặt (' + st.attendance_rate + '%)';
+
+          elMonthTuition.textContent = st.month_tuition_formatted;
+          elUnpaidNote.textContent = st.unpaid_label || '';
+
+          elPhone.textContent = st.student_phone || '—';
+          elParentName.textContent = st.parent_name || '—';
+          elParentPhone.textContent = st.parent_phone || '—';
+          if (st.parent_phone) {
+            elZaloLink.href = 'https://zalo.me/' + encodeURIComponent(st.parent_phone);
+            elZaloLink.classList.remove('d-none');
+          } else {
+            elZaloLink.classList.add('d-none');
+          }
+          elNote.textContent = st.note || 'Không có ghi chú';
+
+          // Danh sách lớp đang tham gia
+          elClassesList.innerHTML = '';
+          if (!st.active_classes_list || st.active_classes_list.length === 0) {
+            const emptyDiv = document.createElement('div');
+            emptyDiv.className = 'text-muted';
+            emptyDiv.textContent = 'Chưa xếp vào lớp đang hoạt động nào.';
+            elClassesList.appendChild(emptyDiv);
+          } else {
+            st.active_classes_list.forEach(function (cls) {
+              const row = document.createElement('div');
+              row.className = 'd-flex align-items-center justify-content-between border rounded-2 px-2 py-1 bg-light';
+              const link = document.createElement('a');
+              link.href = '/classes/' + cls.id;
+              link.className = 'fw-semibold text-decoration-none text-dark';
+              link.textContent = cls.name;
+
+              const right = document.createElement('span');
+              right.className = 'badge bg-white text-success border';
+              right.textContent = cls.type + ' · ' + cls.feeFormatted;
+
+              row.appendChild(link);
+              row.appendChild(right);
+              elClassesList.appendChild(row);
+            });
+          }
+
+          // Bảng các buổi học trong tháng
+          elSessionsTbody.innerHTML = '';
+          if (!st.month_session_details || st.month_session_details.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 5;
+            td.className = 'text-center text-muted py-3';
+            td.textContent = 'Chưa có buổi học nào trong tháng này.';
+            tr.appendChild(td);
+            elSessionsTbody.appendChild(tr);
+          } else {
+            st.month_session_details.forEach(function (sess) {
+              const tr = document.createElement('tr');
+
+              const tdDate = document.createElement('td');
+              tdDate.className = 'fw-semibold';
+              tdDate.textContent = sess.dowLabel + ' ' + sess.date;
+
+              const tdTime = document.createElement('td');
+              tdTime.className = 'text-muted';
+              tdTime.textContent = sess.time;
+
+              const tdClass = document.createElement('td');
+              tdClass.textContent = sess.className;
+
+              const tdState = document.createElement('td');
+              const badge = document.createElement('span');
+              if (sess.state === 'present') {
+                badge.className = 'badge bg-success';
+                badge.textContent = 'Có mặt';
+              } else if (sess.state === 'absent') {
+                badge.className = 'badge bg-secondary';
+                badge.textContent = 'Vắng';
+              } else if (sess.state === 'free') {
+                badge.className = 'badge bg-light text-dark border';
+                badge.textContent = 'Không tính phí';
+              } else {
+                badge.className = 'badge bg-warning-subtle text-warning-emphasis border';
+                badge.textContent = 'Dự kiến';
+              }
+              tdState.appendChild(badge);
+
+              const tdFee = document.createElement('td');
+              tdFee.className = 'text-end fw-semibold';
+              tdFee.textContent = sess.feeFormatted;
+
+              tr.appendChild(tdDate);
+              tr.appendChild(tdTime);
+              tr.appendChild(tdClass);
+              tr.appendChild(tdState);
+              tr.appendChild(tdFee);
+              elSessionsTbody.appendChild(tr);
+            });
+          }
+
+          elEditLink.href = '/students/' + st.id + '/edit';
+          elDetailLink.href = '/students/' + st.id;
+          elDeleteForm.setAttribute('action', '/students/' + st.id + '/delete');
+
+          infoModal.show();
+        });
+      });
+
+      if (elDeleteForm) {
+        elDeleteForm.addEventListener('submit', function (e) {
+          if (
+            !confirm(
+              'Xoá vĩnh viễn học sinh "' +
+                currentModalStudentName +
+                '" cùng toàn bộ dữ liệu điểm danh và học phí của em này?'
+            )
+          ) {
+            e.preventDefault();
+          }
+        });
+      }
+
+      // 3. Thao tác chọn nhiều học sinh (Bulk Actions)
       const selectAll = document.getElementById('select-all-students');
       const bulkBar = document.getElementById('student-bulk-bar');
       const bulkForm = document.getElementById('student-bulk-form');
@@ -208,70 +984,76 @@
       const classSelect = document.getElementById('student-bulk-class-select');
       const rowChecks = Array.from(document.querySelectorAll('.student-row-check'));
 
-      function syncSelectionUI() {
-        const checked = rowChecks.filter((cb) => cb.checked);
-        const count = checked.length;
+      if (selectAll && bulkBar && bulkForm) {
+        function syncSelectionUI() {
+          const checked = rowChecks.filter((cb) => cb.checked);
+          const count = checked.length;
 
-        countEl.textContent = String(count);
-        bulkBar.classList.toggle('d-none', count === 0);
+          countEl.textContent = String(count);
+          bulkBar.classList.toggle('d-none', count === 0);
 
-        selectAll.checked = count > 0 && count === rowChecks.length;
-        selectAll.indeterminate = count > 0 && count < rowChecks.length;
+          selectAll.checked = count > 0 && count === rowChecks.length;
+          selectAll.indeterminate = count > 0 && count < rowChecks.length;
 
-        rowChecks.forEach((cb) => {
-          const tr = cb.closest('tr');
-          if (tr) tr.classList.toggle('table-primary', cb.checked);
+          rowChecks.forEach((cb) => {
+            const tr = cb.closest('tr');
+            if (tr) tr.classList.toggle('table-primary', cb.checked);
+          });
+        }
+
+        selectAll.addEventListener('change', function () {
+          rowChecks.forEach((cb) => {
+            cb.checked = selectAll.checked;
+          });
+          syncSelectionUI();
+        });
+
+        rowChecks.forEach((cb) => cb.addEventListener('change', syncSelectionUI));
+
+        if (clearBtn) {
+          clearBtn.addEventListener('click', function () {
+            rowChecks.forEach((cb) => {
+              cb.checked = false;
+            });
+            syncSelectionUI();
+          });
+        }
+
+        document.querySelectorAll('.student-bulk-btn').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const checked = rowChecks.filter((cb) => cb.checked);
+            if (checked.length === 0) return;
+
+            const action = btn.dataset.action;
+            if (action === 'add_to_class' && (!classSelect || !classSelect.value)) {
+              alert('Vui lòng chọn một lớp học trước khi bấm Thêm vào lớp.');
+              if (classSelect) classSelect.focus();
+              return;
+            }
+
+            if (action === 'delete') {
+              const ok = confirm(
+                'Bạn có chắc chắn muốn XOÁ VĨNH VIỄN ' +
+                  checked.length +
+                  ' học sinh đã chọn cùng dữ liệu điểm danh và học phí của các em không?'
+              );
+              if (!ok) return;
+            }
+
+            idsContainer.innerHTML = '';
+            checked.forEach((cb) => {
+              const inp = document.createElement('input');
+              inp.type = 'hidden';
+              inp.name = 'student_ids';
+              inp.value = cb.value;
+              idsContainer.appendChild(inp);
+            });
+
+            actionInput.value = action;
+            bulkForm.submit();
+          });
         });
       }
-
-      selectAll.addEventListener('change', () => {
-        rowChecks.forEach((cb) => {
-          cb.checked = selectAll.checked;
-        });
-        syncSelectionUI();
-      });
-
-      rowChecks.forEach((cb) => cb.addEventListener('change', syncSelectionUI));
-
-      clearBtn.addEventListener('click', () => {
-        rowChecks.forEach((cb) => {
-          cb.checked = false;
-        });
-        syncSelectionUI();
-      });
-
-      document.querySelectorAll('.student-bulk-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const checked = rowChecks.filter((cb) => cb.checked);
-          if (checked.length === 0) return;
-
-          const action = btn.dataset.action;
-          if (action === 'add_to_class' && (!classSelect || !classSelect.value)) {
-            alert('Vui lòng chọn một lớp học trước khi bấm Thêm vào lớp.');
-            if (classSelect) classSelect.focus();
-            return;
-          }
-
-          if (action === 'delete') {
-            const ok = confirm(
-              `Bạn có chắc chắn muốn XOÁ VĨNH VIỄN ${checked.length} học sinh đã chọn cùng dữ liệu điểm danh và học phí của các em không?`
-            );
-            if (!ok) return;
-          }
-
-          idsContainer.innerHTML = '';
-          checked.forEach((cb) => {
-            const inp = document.createElement('input');
-            inp.type = 'hidden';
-            inp.name = 'student_ids';
-            inp.value = cb.value;
-            idsContainer.appendChild(inp);
-          });
-
-          actionInput.value = action;
-          bulkForm.submit();
-        });
-      });
-    })();
-  </script>
-<% } %>
+    });
+  })();
+</script>

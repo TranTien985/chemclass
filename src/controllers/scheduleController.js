@@ -192,7 +192,10 @@ async function getSessionDetail(req, res) {
   }
 
   return res.render('schedule/session', {
-    title: `Điểm danh: ${data.session.class_name}`,
+    title:
+      data.session.status === 'cancelled'
+        ? `Buổi đã nghỉ: ${data.session.class_name}`
+        : `Điểm danh: ${data.session.class_name}`,
     session: data.session,
     roster: data.roster,
     conflicts: data.conflicts,
@@ -216,20 +219,16 @@ async function postQuickSessionStatus(req, res) {
     }
 
     if (action === 'cancel') {
-      const wasCompleted = detail.session.status === 'completed';
-      if (detail.session.status !== 'cancelled') {
-        await scheduleService.cancelSession(id, 'Nghỉ');
-        // Chỉ tổng kết lại học phí nếu buổi trước đó đã điểm danh (completed) và có học sinh
-        if (wasCompleted && detail.roster.length > 0) {
-          await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
-        }
+      await scheduleService.cancelSession(id, 'Nghỉ');
+      if (detail.roster.length > 0) {
+        await tuitionService.summarizeMonth(detail.session.session_date.slice(0, 7));
       }
       if (wantsJson) {
-        return res.json({ ok: true, status: 'cancelled' });
+        return res.json({ ok: true, status: 'cancelled', presentCount: 0, totalCount: 0 });
       }
       req.flash(
         'success',
-        `Đã tích Nghỉ buổi "${detail.session.class_name}" (${formatDate(detail.session.session_date)}) — 0đ.`
+        `Đã tích Nghỉ buổi "${detail.session.class_name}" (${formatDate(detail.session.session_date)}) — không tính điểm danh & 0đ.`
       );
     } else if (action === 'teach') {
       if (detail.session.status === 'cancelled') {

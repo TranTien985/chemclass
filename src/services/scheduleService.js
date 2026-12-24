@@ -591,6 +591,9 @@ async function cancelSession(sessionId, reasonNote = '') {
   existing.status = 'cancelled';
   existing.note = nextNote;
   await existing.save();
+
+  // Buổi đã đánh dấu Nghỉ thì xoá sạch điểm danh của buổi đó (không tính buổi học & không tính phí)
+  await Attendance.deleteMany({ session_id: existing._id });
 }
 
 /**
@@ -723,7 +726,8 @@ async function getSessionsInRange({ fromDate, toDate, classId = null, includeCan
     const sid = String(s._id);
     const hasClass = Boolean(s.class_id && s.class_id._id);
     const cid = hasClass ? String(s.class_id._id) : null;
-    const counts = attCountMap.get(sid) || { present: 0, absent: 0 };
+    const isCancelled = s.status === 'cancelled';
+    const counts = isCancelled ? { present: 0, absent: 0 } : attCountMap.get(sid) || { present: 0, absent: 0 };
     return {
       ...s,
       id: sid,

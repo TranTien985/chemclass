@@ -259,15 +259,21 @@
                 <% if (s.status === 'completed') { %>
                   <span class="badge bg-success">Đã điểm danh (<%= s.present_count %> có mặt)</span>
                 <% } else if (s.status === 'cancelled') { %>
-                  <span class="badge bg-secondary">Đã huỷ</span>
+                  <span class="badge bg-secondary">Đã nghỉ (không điểm danh)</span>
                 <% } else { %>
                   <span class="badge bg-warning-subtle text-warning-emphasis border">Chờ điểm danh</span>
                 <% } %>
               </td>
               <td class="text-end">
-                <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %> py-1 px-2 small">
-                  <%= s.status === 'planned' ? 'Điểm danh' : 'Xem buổi' %>
-                </a>
+                <% if (s.status === 'cancelled') { %>
+                  <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs btn-outline-secondary py-1 px-2 small">
+                    Đã nghỉ
+                  </a>
+                <% } else { %>
+                  <a href="/schedule/sessions/<%= s.id %>" class="btn btn-xs <%= s.status === 'planned' ? 'btn-chem' : 'btn-outline-secondary' %> py-1 px-2 small">
+                    <%= s.status === 'planned' ? 'Điểm danh' : 'Xem buổi' %>
+                  </a>
+                <% } %>
               </td>
             </tr>
           <% }) %>

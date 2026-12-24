@@ -81,7 +81,9 @@
 
       <% if (session.status === 'cancelled') { %>
         <div class="text-muted text-center py-4">
-          Vui lòng khôi phục buổi học nếu bạn muốn điểm danh lại.
+          <i class="bi bi-calendar-x fs-3 d-block mb-2 opacity-50"></i>
+          <div class="fw-semibold text-secondary mb-1">Buổi học này đã được đánh dấu Nghỉ</div>
+          <div class="small">Hệ thống không yêu cầu điểm danh và không tính buổi này vào thống kê buổi học hay học phí của học sinh.</div>
         </div>
       <% } else { %>
         <form action="/schedule/sessions/<%= session.id %>/attendance" method="POST">

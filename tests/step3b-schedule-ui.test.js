@@ -392,4 +392,60 @@ test('4. Tạo buổi bù giữ đúng học phí, sửa giá buổi không cầ
   );
   assert.equal(jsonCancelRes.status, 200);
   assert.equal(JSON.parse(jsonCancelRes.body).status, 'cancelled');
+
+  // Khi đã bấm Nghỉ -> toàn bộ bản ghi điểm danh của buổi đó phải bị xoá sạch (không tính điểm danh buổi nghỉ)
+  const cancelledAttCount = await Attendance.countDocuments({ session_id: makeupId });
+  assert.equal(cancelledAttCount, 0);
+
+  // Trang chi tiết buổi đã đánh dấu Nghỉ hiển thị "Buổi đã nghỉ", không yêu cầu điểm danh
+  const cancelledSessionPage = await request('GET', `/schedule/sessions/${makeupId}`);
+  assert.equal(cancelledSessionPage.status, 200);
+  assert.match(cancelledSessionPage.body, /Buổi học này đã được đánh dấu Nghỉ/);
+});
+
+test('5. Trang Học sinh hiển thị ma trận tích buổi học theo tháng, loại trừ buổi Nghỉ và mở thông tin + thống kê khi bấm tên HS', async () => {
+  const cls = await Class.findOne({ name: 'Hoá 11 Nhóm Tối' }).lean();
+  const an = await Student.findOne({ full_name: 'Nguyễn An' }).lean();
+  const binh = await Student.findOne({ full_name: 'Trần Bình' }).lean();
+  assert.ok(cls && an && binh);
+
+  // Trong test 1 & 2 & 4:
+  // - Buổi 02/12: completed (An Có mặt = 150.000đ, Bình Vắng = 0đ)
+  // - Buổi 09/12: đã tích Nghỉ (cancelled) -> KHÔNG được tính vào điểm danh hay hiện cột cần điểm danh
+  // - Buổi 19/12 (makeup): đã tích Nghỉ (cancelled) -> KHÔNG được tính vào điểm danh
+  const matrixPage = await request(
+    'GET',
+    `/students?month=2026-12&classId=${cls._id}`
+  );
+  assert.equal(matrixPage.status, 200);
+  assert.match(matrixPage.body, /HỌC PHÍ &amp; ĐIỂM DANH THÁNG 12\/2026|HỌC PHÍ & ĐIỂM DANH THÁNG 12\/2026/);
+  assert.match(matrixPage.body, /att-matrix-table/);
+  assert.match(matrixPage.body, /att-mark-present/);
+  assert.match(matrixPage.body, /att-mark-absent/);
+  assert.match(matrixPage.body, /student-info-trigger/);
+  assert.match(matrixPage.body, /studentInfoModal/);
+
+  // Cột ngày 02/12 có mặt, còn ngày 09/12 đã đánh dấu Nghỉ nên không xuất hiện làm cột điểm danh của lớp
+  assert.match(matrixPage.body, /02\/12/);
+  assert.doesNotMatch(matrixPage.body, />09\/12</);
+
+  // Kiểm tra dữ liệu JSON của Modal khi bấm tên Học sinh: Nguyễn An chỉ tính đúng 1 buổi (150.000đ), Trần Bình 0 buổi (1 vắng)
+  const jsonMatch = matrixPage.body.match(
+    /<script type="application\/json" id="students-modal-json">([\s\S]*?)<\/script>/
+  );
+  assert.ok(jsonMatch, 'Phải có dữ liệu JSON cho Modal thông tin học sinh');
+  const modalData = JSON.parse(jsonMatch[1]);
+  const anModal = modalData[String(an._id)];
+  const binhModal = modalData[String(binh._id)];
+  assert.equal(anModal.month_paid_sessions, 1);
+  assert.equal(anModal.month_tuition_formatted, '150.000đ');
+  assert.equal(anModal.all_time_present, 1);
+  assert.equal(binhModal.month_paid_sessions, 0);
+  assert.equal(binhModal.month_absent_sessions, 1);
+
+  // Kiểm tra trang hồ sơ đầy đủ /students/:id có bảng Thống kê buổi học theo từng tháng chính xác
+  const anDetail = await request('GET', `/students/${an._id}`);
+  assert.equal(anDetail.status, 200);
+  assert.match(anDetail.body, /Thống kê buổi học theo từng tháng/);
+  assert.match(anDetail.body, /150\.000đ/);
 });

@@ -20,10 +20,11 @@
       </button>
     </form>
     <form
+      id="detail-delete-student-form"
       action="/students/<%= student.id %>/delete"
       method="POST"
       class="m-0"
-      onsubmit="return confirm('Xoá vĩnh viễn học sinh &quot;<%= student.full_name %>&quot; cùng toàn bộ điểm danh và học phí?')"
+      data-student-name="<%= student.full_name %>"
     >
       <input type="hidden" name="_csrf" value="<%= csrfToken %>">
       <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -32,6 +33,52 @@
     </form>
   </div>
 </div>
+
+<!-- Khung tổng hợp Thống kê chuyên cần & buổi học của học sinh -->
+<% if (typeof attendanceStats !== 'undefined' && attendanceStats) { %>
+  <div class="row g-3 mb-4">
+    <div class="col-md-4">
+      <div class="card-clean stat-card py-3">
+        <div>
+          <div class="text-muted small mb-1">Tổng buổi Có mặt (đã dạy)</div>
+          <div class="fs-4 fw-bold text-primary">
+            <%= attendanceStats.totalPresent %> <span class="fs-6 fw-normal text-muted">buổi</span>
+          </div>
+          <% if (attendanceStats.totalFree > 0) { %>
+            <div class="small text-muted">Tính phí: <%= attendanceStats.totalPaidSessions %> · Miễn phí: <%= attendanceStats.totalFree %></div>
+          <% } else { %>
+            <div class="small text-muted">Không tính các buổi báo Nghỉ</div>
+          <% } %>
+        </div>
+        <span class="stat-icon bg-primary bg-opacity-10 text-primary"><i class="bi bi-check2-circle"></i></span>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card-clean stat-card py-3">
+        <div>
+          <div class="text-muted small mb-1">Tổng buổi Vắng mặt</div>
+          <div class="fs-4 fw-bold text-secondary">
+            <%= attendanceStats.totalAbsent %> <span class="fs-6 fw-normal text-muted">buổi</span>
+          </div>
+          <div class="small text-muted">Các buổi vắng tính 0đ</div>
+        </div>
+        <span class="stat-icon bg-secondary bg-opacity-10 text-secondary"><i class="bi bi-person-dash"></i></span>
+      </div>
+    </div>
+
+    <div class="col-md-4">
+      <div class="card-clean stat-card py-3">
+        <div>
+          <div class="text-muted small mb-1">Tỷ lệ chuyên cần</div>
+          <div class="fs-4 fw-bold text-success"><%= attendanceStats.attendanceRate %>%</div>
+          <div class="small text-muted">Trên tổng số ca lớp đã học</div>
+        </div>
+        <span class="stat-icon bg-success bg-opacity-10 text-success"><i class="bi bi-bar-chart-line-fill"></i></span>
+      </div>
+    </div>
+  </div>
+<% } %>
 
 <div class="row g-4">
   <!-- Thông tin cá nhân -->
@@ -150,8 +197,42 @@
       <% } %>
     </div>
 
+    <% if (typeof attendanceStats !== 'undefined' && attendanceStats.monthlyBreakdown && attendanceStats.monthlyBreakdown.length > 0) { %>
+      <div class="card-clean p-4 mb-4">
+        <h3 class="h6 fw-bold mb-3"><i class="bi bi-bar-chart-steps me-2 text-success"></i>Thống kê buổi học theo từng tháng</h3>
+        <div class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light">
+              <tr>
+                <th>Tháng</th>
+                <th class="text-center">Có mặt (Tính phí)</th>
+                <th class="text-center">Không tính phí</th>
+                <th class="text-center">Vắng</th>
+                <th class="text-end">Tạm tính học phí</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% attendanceStats.monthlyBreakdown.forEach(m => { %>
+                <tr>
+                  <td>
+                    <a href="/students?month=<%= m.month_key %>&q=<%= encodeURIComponent(student.full_name) %>" class="fw-semibold text-decoration-none">
+                      Tháng <%= m.month_key %>
+                    </a>
+                  </td>
+                  <td class="text-center fw-bold text-primary"><%= m.present_paid %> buổi</td>
+                  <td class="text-center text-muted"><%= m.present_free %></td>
+                  <td class="text-center text-secondary"><%= m.absent %></td>
+                  <td class="text-end fw-bold text-success"><%= formatVND(m.total_amount) %></td>
+                </tr>
+              <% }) %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    <% } %>
+
     <div class="card-clean p-4">
-      <h3 class="h6 fw-bold mb-3"><i class="bi bi-calendar-check me-2 text-primary"></i>Điểm danh gần đây</h3>
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-calendar-check me-2 text-primary"></i>Điểm danh gần đây (chỉ tính buổi đã học)</h3>
       <% if (recentAttendances.length === 0) { %>
         <div class="text-muted small">Chưa có dữ liệu điểm danh.</div>
       <% } else { %>
@@ -171,11 +252,15 @@
                   <td><%= formatDate(a.session_date) %></td>
                   <td><%= a.class_name %></td>
                   <td>
-                    <span class="badge <%= a.status === 'present' ? 'bg-success' : 'bg-danger' %>">
-                      <%= a.status === 'present' ? 'Có mặt' : 'Vắng' %>
-                    </span>
+                    <% if (a.status === 'present' && a.fee_snapshot === 0) { %>
+                      <span class="badge bg-light text-dark border">Không tính phí (0đ)</span>
+                    <% } else { %>
+                      <span class="badge <%= a.status === 'present' ? 'bg-success' : 'bg-danger' %>">
+                        <%= a.status === 'present' ? 'Có mặt' : 'Vắng' %>
+                      </span>
+                    <% } %>
                   </td>
-                  <td class="small text-muted"><%= a.note || '—' %></td>
+                  <td class="small text-muted"><%= a.note || a.topic || '—' %></td>
                 </tr>
               <% }) %>
             </tbody>
@@ -185,3 +270,17 @@
     </div>
   </div>
 </div>
+
+<script>
+  (function () {
+    const delForm = document.getElementById('detail-delete-student-form');
+    if (delForm) {
+      delForm.addEventListener('submit', function (e) {
+        const name = delForm.dataset.studentName || 'học sinh này';
+        if (!confirm('Xoá vĩnh viễn học sinh "' + name + '" cùng toàn bộ điểm danh và học phí?')) {
+          e.preventDefault();
+        }
+      });
+    }
+  })();
+</script>
