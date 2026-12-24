@@ -354,6 +354,8 @@ async function postUpdateSession(req, res) {
 async function postMoveSession(req, res) {
   const id = String(req.params.id || '').trim();
   const targetDate = String(req.body.session_date || '').trim();
+  const targetStart = String(req.body.start_time || '').trim();
+  const targetEnd = String(req.body.end_time || '').trim();
   const allowConflict =
     req.body.allow_conflict === true ||
     req.body.allow_conflict === '1' ||
@@ -365,7 +367,9 @@ async function postMoveSession(req, res) {
       : null;
 
     const updated = await scheduleService.updateSession(id, {
-      sessionDate: targetDate,
+      sessionDate: targetDate || undefined,
+      startTime: targetStart || undefined,
+      endTime: targetEnd || undefined,
       allowConflict
     });
 
@@ -381,14 +385,16 @@ async function postMoveSession(req, res) {
     return res.json({
       ok: true,
       sessionId: updated.id,
-      sessionDate: updated.session_date
+      sessionDate: updated.session_date,
+      startTime: updated.start_time,
+      endTime: updated.end_time
     });
   } catch (err) {
     const status = err.code === 'SCHEDULE_CONFLICT' ? 409 : err.code === 'SESSION_NOT_FOUND' ? 404 : 400;
     return res.status(status).json({
       ok: false,
       code: err.code || 'MOVE_ERROR',
-      message: err.message || 'Không thể chuyển ngày buổi học.'
+      message: err.message || 'Không thể chuyển lịch buổi học.'
     });
   }
 }

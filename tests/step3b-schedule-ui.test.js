@@ -305,6 +305,12 @@ test('4. Tạo buổi bù giữ đúng học phí, sửa giá buổi không cầ
   const weekAfter = await request('GET', '/schedule?view=week&date=2026-12-14');
   assert.match(weekAfter.body, /180\.000đ/);
   assert.match(weekAfter.body, /draggable="true"/);
+  assert.match(weekAfter.body, /gcal-time-axis/);
+  assert.match(weekAfter.body, /06:00/);
+  assert.match(weekAfter.body, /23:00/);
+  assert.match(weekAfter.body, /data-snap-step="15"/);
+  assert.match(weekAfter.body, /data-snap-step="5"/);
+  assert.match(weekAfter.body, /sidebar-toggle-btn/);
 
   // 2. Sửa học phí buổi học sang 220.000đ qua /update -> KHÔNG ép chuyển sang đã điểm danh (vẫn planned)
   const updRes = await request('POST', `/schedule/sessions/${makeupId}/update`, {
@@ -320,19 +326,50 @@ test('4. Tạo buổi bù giữ đúng học phí, sửa giá buổi không cầ
   assert.equal(sess.fee_snapshot, 220000);
   assert.equal(sess.status, 'planned');
 
-  // 3. Kéo thả chuyển buổi học từ 2026-12-18 sang 2026-12-19 qua POST /schedule/sessions/:id/move
-  const moveRes = await request('POST', `/schedule/sessions/${makeupId}/move`, {
-    _csrf: extractCsrf(weekAfter.body),
-    session_date: '2026-12-19'
-  });
+  // 3a. Kéo thả chuyển cả ngày lẫn giờ theo bước 15p (17:15 -> 18:45) qua POST /schedule/sessions/:id/move
+  const moveRes = await request(
+    'POST',
+    `/schedule/sessions/${makeupId}/move`,
+    {
+      session_date: '2026-12-19',
+      start_time: '17:15',
+      end_time: '18:45'
+    },
+    { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': extractCsrf(weekAfter.body) } }
+  );
   assert.equal(moveRes.status, 200);
   const movePayload = JSON.parse(moveRes.body);
   assert.equal(movePayload.ok, true);
   assert.equal(movePayload.sessionDate, '2026-12-19');
+  assert.equal(movePayload.startTime, '17:15');
+  assert.equal(movePayload.endTime, '18:45');
 
   sess = await Session.findById(makeupId).lean();
   assert.equal(sess.session_date, '2026-12-19');
+  assert.equal(sess.start_time, '17:15');
+  assert.equal(sess.end_time, '18:45');
   assert.equal(sess.status, 'planned');
+
+  // 3b. Kéo thả nhận cả giờ lẻ như :40 (17:40 -> 19:10) và kéo cạnh dưới chỉnh thời lượng (17:40 -> 19:25)
+  const moveOddRes = await request(
+    'POST',
+    `/schedule/sessions/${makeupId}/move`,
+    {
+      session_date: '2026-12-19',
+      start_time: '17:40',
+      end_time: '19:25'
+    },
+    { json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': extractCsrf(weekAfter.body) } }
+  );
+  assert.equal(moveOddRes.status, 200);
+  const moveOddPayload = JSON.parse(moveOddRes.body);
+  assert.equal(moveOddPayload.ok, true);
+  assert.equal(moveOddPayload.startTime, '17:40');
+  assert.equal(moveOddPayload.endTime, '19:25');
+
+  sess = await Session.findById(makeupId).lean();
+  assert.equal(sess.start_time, '17:40');
+  assert.equal(sess.end_time, '19:25');
 
   // 4. Kiểm tra tích nhanh Dạy / Nghỉ qua JSON fetch (0ms Optimistic UI) và đảm bảo không bị lỗi DOM clobbering form.action
   assert.match(weekAfter.body, /form\.getAttribute\('action'\)/);

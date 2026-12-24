@@ -1,47 +1,568 @@
 <style>
-  .session-tile[draggable="true"] {
+  /* ================= GOOGLE CALENDAR WEEKLY TIME GRID (OPTIMIZED FOR MACBOOK M2) ================= */
+  .gcal-toolbar {
+    background: rgba(255, 255, 255, 0.96);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    padding: 0.5rem 0.75rem;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    margin-bottom: 0.65rem;
+  }
+
+  .gcal-date-range {
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .gcal-snap-pill {
+    display: inline-flex;
+    align-items: center;
+    background: #f1f5f9;
+    border: 1px solid #dbe4f0;
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+
+  .gcal-snap-btn {
+    border: none;
+    background: transparent;
+    color: #475569;
+    font-size: 0.72rem;
+    font-weight: 600;
+    padding: 0.18rem 0.48rem;
+    border-radius: 6px;
+    line-height: 1.2;
+    transition: all 0.15s ease;
+  }
+
+  .gcal-snap-btn.active {
+    background: #ffffff;
+    color: #0284c7;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+  }
+
+  .gcal-shell {
+    background: #ffffff;
+    border: 1px solid #dbe4f0;
+    border-radius: 16px;
+    box-shadow: 0 6px 22px rgba(15, 23, 42, 0.05);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .gcal-scroll-box {
+    height: calc(100vh - 156px);
+    min-height: 520px;
+    max-height: 920px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    position: relative;
+    scrollbar-width: thin;
+    scrollbar-color: #cbd5e1 transparent;
+  }
+
+  .gcal-scroll-box::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .gcal-scroll-box::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 999px;
+  }
+
+  .gcal-minwidth-wrap {
+    min-width: 860px;
+  }
+
+  /* Thanh tiêu đề Thứ 2 -> Chủ nhật dính cố định khi cuộn dọc */
+  .gcal-header-row {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: grid;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-bottom: 1px solid #dbe4f0;
+  }
+
+  .gcal-corner-cell {
+    position: sticky;
+    left: 0;
+    z-index: 35;
+    background: rgba(248, 250, 252, 0.98);
+    border-right: 1px solid #e2e8f0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #64748b;
+    letter-spacing: 0.02em;
+    padding: 0.35rem 0.2rem;
+  }
+
+  .gcal-day-header {
+    padding: 0.42rem 0.5rem;
+    border-right: 1px solid #eef2f6;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .gcal-day-header:last-child {
+    border-right: none;
+  }
+
+  .gcal-day-header.is-today {
+    background: linear-gradient(180deg, rgba(2, 132, 199, 0.09), rgba(2, 132, 199, 0.02));
+  }
+
+  .gcal-day-name {
+    font-size: 0.73rem;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    line-height: 1.15;
+  }
+
+  .gcal-day-header.is-today .gcal-day-name {
+    color: #0284c7;
+  }
+
+  .gcal-day-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+  }
+
+  .gcal-day-header.is-today .gcal-day-num {
+    background: #0284c7;
+    color: #ffffff;
+    border-radius: 999px;
+    padding: 0.08rem 0.48rem;
+    font-size: 0.82rem;
+    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.28);
+  }
+
+  .gcal-add-slot-btn {
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    color: #0284c7;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 0.82rem;
+    transition: all 0.15s ease;
+    flex-shrink: 0;
+  }
+
+  .gcal-add-slot-btn:hover {
+    background: #e0f2fe;
+    border-color: #7dd3fc;
+  }
+
+  /* Khung lưới giờ (06:00 -> 24:00 = 18 tiếng * 68px = 1224px) */
+  .gcal-body-grid {
+    --hour-h: 68px;
+    --half-h: 34px;
+    display: grid;
+    grid-template-columns: 56px repeat(7, minmax(0, 1fr));
+    position: relative;
+    height: calc(18 * var(--hour-h));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  /* Cột thời gian bên trái cố định như Google Calendar */
+  .gcal-time-axis {
+    position: sticky;
+    left: 0;
+    z-index: 20;
+    background: rgba(248, 250, 252, 0.96);
+    border-right: 1px solid #e2e8f0;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .gcal-time-tick {
+    height: var(--hour-h);
+    position: relative;
+    padding-right: 7px;
+    text-align: right;
+  }
+
+  .gcal-time-label {
+    position: absolute;
+    top: -8px;
+    right: 7px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: #64748b;
+    font-variant-numeric: tabular-nums;
+    background: rgba(248, 250, 252, 0.92);
+    padding: 0 2px;
+    line-height: 1;
+  }
+
+  .gcal-time-tick:first-child .gcal-time-label {
+    top: 3px;
+  }
+
+  /* Cột từng ngày với vạch kẻ mỗi 1 tiếng & vạch phụ 30 phút */
+  .gcal-day-col {
+    position: relative;
+    height: 100%;
+    border-right: 1px solid #e2e8f0;
+    background-image:
+      linear-gradient(to bottom, #e2e8f0 1px, transparent 1px),
+      linear-gradient(to bottom, transparent calc(var(--half-h) - 1px), #f1f5f9 calc(var(--half-h) - 1px), #f1f5f9 var(--half-h), transparent var(--half-h));
+    background-size: 100% var(--hour-h), 100% var(--hour-h);
+    cursor: cell;
+    transition: background-color 0.12s ease;
+  }
+
+  .gcal-day-col:last-child {
+    border-right: none;
+  }
+
+  .gcal-day-col.is-today {
+    background-color: rgba(2, 132, 199, 0.022);
+  }
+
+  .gcal-day-col.is-drag-over {
+    background-color: rgba(2, 132, 199, 0.075) !important;
+    box-shadow: inset 0 0 0 1.5px rgba(2, 132, 199, 0.45);
+  }
+
+  /* Vạch đỏ báo giờ hiện tại (như Google Calendar) */
+  .gcal-now-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: #ef4444;
+    z-index: 18;
+    pointer-events: none;
+  }
+
+  .gcal-now-line::before {
+    content: '';
+    position: absolute;
+    left: -5px;
+    top: -4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ef4444;
+    box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.2);
+  }
+
+  /* Khung ghost khi kéo chọn giờ trống để tạo buổi mới */
+  .gcal-create-ghost {
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    background: rgba(2, 132, 199, 0.16);
+    border: 1.5px dashed #0284c7;
+    border-radius: 8px;
+    z-index: 16;
+    pointer-events: none;
+    padding: 3px 6px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: #0369a1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Thẻ sự kiện buổi học đặt tuyệt đối theo khung giờ trên lưới */
+  .session-tile.gcal-event {
+    position: absolute;
+    left: 3px;
+    right: 3px;
+    z-index: 10;
+    padding: 0.32rem 0.44rem 0.36rem 0.48rem;
+    border-radius: 9px;
+    border: 1px solid #bae6fd;
+    border-left: 4px solid #0284c7;
+    background: rgba(240, 249, 255, 0.96);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
     cursor: grab;
-    transition: transform 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+    touch-action: none;
+    transition: box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
   }
-  .session-tile[draggable="true"]:active {
+
+  .session-tile.gcal-event:hover {
+    transform: none;
+    z-index: 15;
+    box-shadow: 0 8px 20px rgba(2, 132, 199, 0.18);
+  }
+
+  .session-tile.gcal-event.is-completed {
+    background: rgba(240, 253, 244, 0.97);
+    border-color: #bbf7d0;
+    border-left-color: #16a34a;
+  }
+
+  .session-tile.gcal-event.is-cancelled {
+    background: rgba(248, 250, 252, 0.95);
+    border-color: #cbd5e1;
+    border-left-color: #94a3b8;
+    opacity: 0.84;
+  }
+
+  .session-tile.gcal-event.is-conflict {
+    background: rgba(254, 242, 242, 0.97);
+    border-color: #fecaca;
+    border-left-color: #dc2626;
+  }
+
+  .session-tile.gcal-event.is-trial-event:not(.is-completed):not(.is-cancelled):not(.is-conflict) {
+    background: rgba(236, 253, 245, 0.96);
+    border-color: #a7f3d0;
+    border-left-color: #0d9488;
+  }
+
+  .session-tile.gcal-event.is-pointer-dragging,
+  .session-tile.gcal-event.is-pointer-resizing {
+    z-index: 40 !important;
     cursor: grabbing;
+    box-shadow: 0 14px 30px rgba(15, 23, 42, 0.24) !important;
+    opacity: 0.95;
+    transition: none !important;
   }
-  .session-tile.is-dragging {
-    opacity: 0.45;
-    transform: scale(0.97);
+
+  .gcal-event-body {
+    min-height: 0;
+    overflow: hidden;
   }
-  .day-dropzone {
-    transition: background-color 0.14s ease, box-shadow 0.14s ease;
+
+  .gcal-event-time {
+    font-size: 0.71rem;
+    font-weight: 700;
+    color: #0369a1;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
   }
-  .day-dropzone.is-drag-over {
-    background-color: rgba(2, 132, 199, 0.08) !important;
-    box-shadow: inset 0 0 0 2px #0284c7;
-    border-radius: 10px;
+
+  .session-tile.gcal-event.is-completed .gcal-event-time {
+    color: #15803d;
+  }
+
+  .session-tile.gcal-event.is-cancelled .gcal-event-time {
+    color: #64748b;
+  }
+
+  .gcal-event .tile-class-title {
+    font-size: 0.77rem;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.22;
+    margin-top: 1px;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    white-space: normal;
+  }
+
+  .gcal-event-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 3px;
+    margin-top: 3px;
+  }
+
+  .gcal-event-meta .badge {
+    font-size: 0.63rem;
+    padding: 0.2em 0.48em;
+    font-weight: 600;
+  }
+
+  .gcal-event .quick-status-form {
+    margin-top: 3px !important;
+    padding-top: 3px !important;
+    border-top: 1px solid rgba(15, 23, 42, 0.07);
+    display: flex;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+
+  .gcal-event .quick-status-btn {
+    font-size: 0.67rem;
+    font-weight: 700;
+    padding: 1px 4px;
+    line-height: 1.35;
+    border-radius: 6px;
+  }
+
+  /* Ẩn bớt nhãn phụ khi buổi học ngắn (< 60 phút) để không tràn khung */
+  .session-tile.gcal-event.is-short .gcal-event-meta {
+    display: none;
+  }
+
+  .session-tile.gcal-event.is-short .tile-class-title {
+    -webkit-line-clamp: 1;
+  }
+
+  .session-tile.gcal-event.is-ultra-short .quick-status-form {
+    display: none !important;
+  }
+
+  /* Thanh kéo thay đổi giờ kết thúc ở cạnh dưới thẻ (như Google Calendar) */
+  .gcal-resize-handle {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 7px;
+    cursor: ns-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .gcal-resize-handle::after {
+    content: '';
+    width: 22px;
+    height: 2.5px;
+    border-radius: 999px;
+    background: rgba(100, 116, 139, 0.35);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .session-tile.gcal-event:hover .gcal-resize-handle::after,
+  .session-tile.gcal-event.is-pointer-resizing .gcal-resize-handle::after {
+    opacity: 1;
+  }
+
+  /* Tooltip nổi hiển thị giờ chính xác khi đang kéo */
+  .gcal-drag-tooltip {
+    position: fixed;
+    z-index: 9999;
+    background: #0f172a;
+    color: #ffffff;
+    font-size: 0.74rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    padding: 0.25rem 0.55rem;
+    border-radius: 7px;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+    pointer-events: none;
+    white-space: nowrap;
   }
 </style>
 
-<!-- Thanh công cụ trên cùng -->
-<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
-  <div>
-    <h2 class="h5 fw-bold mb-1">Lịch dạy & Điểm danh</h2>
-    <div class="text-muted small">Sinh buổi học tự động, thêm buổi lẻ / học thử, <strong>kéo thả buổi học sang ngày khác</strong> và bấm vào từng buổi để điểm danh.</div>
+<!-- Thanh công cụ Google Calendar gọn 1 hàng (Tối ưu chiều dọc cho MacBook M2) -->
+<div class="gcal-toolbar d-flex flex-wrap align-items-center justify-content-between gap-2">
+  <!-- Cụm điều hướng Tuần / Tháng -->
+  <div class="d-flex align-items-center gap-1 flex-wrap">
+    <% if (view === 'week') { %>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Điều hướng tuần">
+        <a href="/schedule?view=week&date=<%= weekRange.prevMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-secondary px-2" title="Tuần trước">
+          <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-dark fw-semibold px-2">Hôm nay</a>
+        <a href="/schedule?view=week&date=<%= weekRange.nextMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-secondary px-2" title="Tuần sau">
+          <i class="bi bi-chevron-right"></i>
+        </a>
+      </div>
+      <span class="gcal-date-range ms-1">
+        <%= formatDate(weekRange.monday) %> – <%= formatDate(weekRange.sunday) %>
+      </span>
+    <% } else { %>
+      <div class="btn-group btn-group-sm" role="group" aria-label="Điều hướng tháng">
+        <a href="/schedule?view=month&month=<%= monthRange.prevMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-secondary px-2" title="Tháng trước">
+          <i class="bi bi-chevron-left"></i>
+        </a>
+        <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-dark fw-semibold px-2">Tháng này</a>
+        <a href="/schedule?view=month&month=<%= monthRange.nextMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-outline-secondary px-2" title="Tháng sau">
+          <i class="bi bi-chevron-right"></i>
+        </a>
+      </div>
+      <span class="gcal-date-range ms-1">Tháng <%= monthRange.monthKey %></span>
+    <% } %>
   </div>
-  <div class="d-flex flex-wrap gap-2">
-    <button type="button" class="btn btn-outline-success" data-bs-toggle="modal" data-bs-target="#googleCalModal">
-      <i class="bi bi-google me-1"></i> Google Calendar
+
+  <!-- Cụm lọc lớp + Độ nhạy kéo giờ (15p / 5p) + Chuyển Tuần/Tháng -->
+  <div class="d-flex align-items-center gap-2 flex-wrap">
+    <form id="schedule-filter-form" action="/schedule" method="GET" class="m-0">
+      <input type="hidden" name="view" value="<%= view %>">
+      <% if (view === 'week') { %>
+        <input type="hidden" name="date" value="<%= weekRange.monday %>">
+      <% } else { %>
+        <input type="hidden" name="month" value="<%= monthRange.monthKey %>">
+      <% } %>
+      <select id="schedule-class-filter" name="classId" class="form-select form-select-sm" style="min-width: 185px; max-width: 240px;" aria-label="Lọc theo lớp học">
+        <option value="">Tất cả lịch dạy (<%= activeClasses.length %> lớp)</option>
+        <option value="trial" <%= String(selectedClassId || '') === 'trial' ? 'selected' : '' %>>★ Lớp ngoài / Học thử</option>
+        <% activeClasses.forEach(c => { %>
+          <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
+        <% }) %>
+      </select>
+    </form>
+
+    <% if (view === 'week') { %>
+      <div class="gcal-snap-pill" role="group" aria-label="Bước nhảy thời gian khi kéo lịch" title="Chọn bước nhảy phút khi kéo lịch (hoặc giữ phím Option/Shift để chia lẻ 5 phút như :10, :20, :40)">
+        <button type="button" class="gcal-snap-btn active" data-snap-step="15">15p</button>
+        <button type="button" class="gcal-snap-btn" data-snap-step="5">5p (:40)</button>
+      </div>
+    <% } %>
+
+    <div class="btn-group btn-group-sm" role="group" aria-label="Chế độ xem lịch">
+      <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'week' ? 'btn-dark' : 'btn-outline-dark' %>">
+        Tuần
+      </a>
+      <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'month' ? 'btn-dark' : 'btn-outline-dark' %>">
+        Tháng
+      </a>
+    </div>
+  </div>
+
+  <!-- Cụm nút thao tác nhanh -->
+  <div class="d-flex align-items-center gap-1 flex-wrap">
+    <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#googleCalModal" title="Đồng bộ sang Google Calendar">
+      <i class="bi bi-google me-1"></i><span class="d-none d-xl-inline">Google </span>Calendar
     </button>
-    <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal" data-bs-target="#generateModal">
-      <i class="bi bi-magic me-1"></i> Sinh lịch tự động
+    <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#generateModal" title="Sinh lịch tự động theo tuần/tháng">
+      <i class="bi bi-magic me-1"></i>Sinh lịch
     </button>
-    <button type="button" class="btn btn-chem" data-bs-toggle="modal" data-bs-target="#createSessionModal">
-      <i class="bi bi-plus-lg me-1"></i> Thêm buổi lẻ / Học thử
+    <button type="button" class="btn btn-sm btn-chem" data-bs-toggle="modal" data-bs-target="#createSessionModal">
+      <i class="bi bi-plus-lg me-1"></i>Thêm buổi lẻ
     </button>
   </div>
 </div>
 
 <% if (weeklyConflicts.length > 0) { %>
-  <div class="alert alert-warning shadow-sm small mb-4">
-    <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Cảnh báo trùng lịch cố định hằng tuần:</div>
+  <div class="alert alert-warning shadow-sm small py-2 px-3 mb-2">
+    <div class="fw-bold"><i class="bi bi-exclamation-triangle-fill me-1"></i>Cảnh báo trùng lịch cố định hằng tuần:</div>
     <ul class="mb-0 ps-3">
       <% weeklyConflicts.forEach(c => { %>
         <li>
@@ -55,151 +576,146 @@
   </div>
 <% } %>
 
-<!-- Thanh điều hướng tuần/tháng & lọc lớp -->
-<div class="card-clean p-3 mb-4">
-  <div class="row g-2 align-items-center">
-    <div class="col-md-5 d-flex align-items-center gap-2">
-      <% if (view === 'week') { %>
-        <a href="/schedule?view=week&date=<%= weekRange.prevMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tuần trước">
-          <i class="bi bi-chevron-left"></i>
-        </a>
-        <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-dark">Tuần này</a>
-        <a href="/schedule?view=week&date=<%= weekRange.nextMonday %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tuần sau">
-          <i class="bi bi-chevron-right"></i>
-        </a>
-        <span class="fw-semibold ms-2 small">
-          <%= formatDate(weekRange.monday) %> – <%= formatDate(weekRange.sunday) %>
-        </span>
-      <% } else { %>
-        <a href="/schedule?view=month&month=<%= monthRange.prevMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tháng trước">
-          <i class="bi bi-chevron-left"></i>
-        </a>
-        <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-dark">Tháng này</a>
-        <a href="/schedule?view=month&month=<%= monthRange.nextMonth %><%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn btn-sm btn-outline-secondary" title="Tháng sau">
-          <i class="bi bi-chevron-right"></i>
-        </a>
-        <span class="fw-semibold ms-2">Tháng <%= monthRange.monthKey %></span>
-      <% } %>
-    </div>
-
-    <div class="col-md-4">
-      <form id="schedule-filter-form" action="/schedule" method="GET" class="d-flex gap-2">
-        <input type="hidden" name="view" value="<%= view %>">
-        <% if (view === 'week') { %>
-          <input type="hidden" name="date" value="<%= weekRange.monday %>">
-        <% } else { %>
-          <input type="hidden" name="month" value="<%= monthRange.monthKey %>">
-        <% } %>
-        <select id="schedule-class-filter" name="classId" class="form-select form-select-sm">
-          <option value="">Tất cả lịch dạy (<%= activeClasses.length %> lớp)</option>
-          <option value="trial" <%= String(selectedClassId || '') === 'trial' ? 'selected' : '' %>>★ Lớp ngoài / Học thử</option>
-          <% activeClasses.forEach(c => { %>
-            <option value="<%= c.id %>" <%= String(selectedClassId || '') === String(c.id) ? 'selected' : '' %>><%= c.name %></option>
-          <% }) %>
-        </select>
-      </form>
-    </div>
-
-    <div class="col-md-3 text-md-end">
-      <div class="btn-group btn-group-sm" role="group">
-        <a href="/schedule?view=week<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'week' ? 'btn-dark' : 'btn-outline-dark' %>">
-          <i class="bi bi-calendar-week me-1"></i> Theo Tuần
-        </a>
-        <a href="/schedule?view=month<%= selectedClassId ? '&classId=' + selectedClassId : '' %>" class="btn <%= view === 'month' ? 'btn-dark' : 'btn-outline-dark' %>">
-          <i class="bi bi-calendar-month me-1"></i> Theo Tháng
-        </a>
-      </div>
-    </div>
-  </div>
-</div>
-
 <% if (view === 'week') { %>
-  <!-- Chế độ xem Tuần: 7 cột Thứ 2 -> Chủ nhật -->
-  <div class="row g-2">
-    <% weekRange.days.forEach(day => {
-      const isToday = day.date === todayISO();
-      const daySessions = sessionsByDay.get(day.date) || [];
-    %>
-      <div class="col-12 col-md-6 col-xl" style="min-width: 0;">
-        <div class="card-clean h-100 d-flex flex-column overflow-hidden <%= isToday ? 'border-primary border-2' : '' %>">
-          <div class="p-2 px-3 border-bottom <%= isToday ? 'bg-primary bg-opacity-10' : 'bg-white bg-opacity-50' %> d-flex justify-content-between align-items-center">
-            <div>
-              <div class="fw-bold small <%= isToday ? 'text-primary' : 'text-dark' %>">
-                <%= day.dayName %>
-                <% if (isToday) { %><span class="badge bg-primary ms-1" style="font-size: 0.62rem;">Hôm nay</span><% } %>
+  <%
+    const GRID_START_HOUR = 6;
+    const GRID_END_HOUR = 24;
+    const HOUR_HEIGHT_PX = 68;
+    const GRID_START_MIN = GRID_START_HOUR * 60;
+    const GRID_TOTAL_MIN = (GRID_END_HOUR - GRID_START_HOUR) * 60;
+    const currentScheduleUrl = `/schedule?view=week&date=${weekRange.monday}${selectedClassId ? '&classId=' + selectedClassId : ''}`;
+
+    function parseTimeToMin(hm, fallbackMin) {
+      if (!hm || typeof hm !== 'string') return fallbackMin;
+      const parts = hm.split(':');
+      const h = Number(parts[0]);
+      const m = Number(parts[1] || 0);
+      if (Number.isNaN(h) || Number.isNaN(m)) return fallbackMin;
+      return h * 60 + m;
+    }
+  %>
+  <!-- Khung Lịch Tuần kiểu Google Calendar có trục thời gian bên trái -->
+  <div class="gcal-shell">
+    <div class="gcal-scroll-box" id="gcal-scroll-box">
+      <div class="gcal-minwidth-wrap">
+        <!-- Hàng tiêu đề Thứ 2 -> Chủ nhật dính trên cùng -->
+        <div class="gcal-header-row">
+          <div class="gcal-corner-cell" title="Múi giờ Việt Nam (GMT+7)">
+            <span>GMT+7</span>
+          </div>
+          <% weekRange.days.forEach(day => {
+            const isToday = day.date === todayISO();
+            const daySessions = sessionsByDay.get(day.date) || [];
+            const shortDate = day.date.slice(8, 10) + '/' + day.date.slice(5, 7);
+          %>
+            <div class="gcal-day-header <%= isToday ? 'is-today' : '' %>">
+              <div class="d-flex align-items-center gap-1 min-w-0">
+                <div class="lh-sm">
+                  <div class="gcal-day-name"><%= day.dayName %></div>
+                  <div class="gcal-day-num"><%= shortDate %></div>
+                </div>
               </div>
-              <div class="text-muted" style="font-size: 0.76rem;"><%= formatDate(day.date) %></div>
+              <div class="d-flex align-items-center gap-1">
+                <span class="badge bg-primary-subtle text-primary <%= daySessions.length > 0 ? '' : 'd-none' %>" style="font-size: 0.68rem;" data-day-count="<%= day.date %>"><%= daySessions.length %></span>
+                <button
+                  type="button"
+                  class="gcal-add-slot-btn quick-add-day-session"
+                  data-date="<%= day.date %>"
+                  title="Thêm buổi học vào <%= day.dayName %> (<%= formatDate(day.date) %>)"
+                  aria-label="Thêm buổi học ngày <%= formatDate(day.date) %>"
+                >
+                  <i class="bi bi-plus"></i>
+                </button>
+              </div>
             </div>
-            <div class="d-flex align-items-center gap-1">
-              <span class="badge bg-primary-subtle text-primary <%= daySessions.length > 0 ? '' : 'd-none' %>" data-day-count="<%= day.date %>"><%= daySessions.length %></span>
-              <button
-                type="button"
-                class="btn btn-xs btn-light border py-0 px-1 quick-add-day-session"
-                data-date="<%= day.date %>"
-                title="Thêm buổi lẻ / dạy bù vào <%= day.dayName %> (<%= formatDate(day.date) %>)"
-                aria-label="Thêm buổi học ngày <%= formatDate(day.date) %>"
-              >
-                <i class="bi bi-plus text-primary"></i>
-              </button>
-            </div>
+          <% }) %>
+        </div>
+
+        <!-- Thân lưới giờ (06:00 -> 23:00, mỗi ô cách nhau 1 tiếng) -->
+        <div
+          class="gcal-body-grid"
+          id="gcal-body-grid"
+          data-grid-start-min="<%= GRID_START_MIN %>"
+          data-grid-end-min="<%= GRID_END_HOUR * 60 %>"
+          data-hour-height="<%= HOUR_HEIGHT_PX %>"
+        >
+          <!-- Cột thời gian cố định bên trái -->
+          <div class="gcal-time-axis" aria-hidden="true">
+            <% for (let h = GRID_START_HOUR; h < GRID_END_HOUR; h++) { %>
+              <div class="gcal-time-tick">
+                <span class="gcal-time-label"><%= String(h).padStart(2, '0') %>:00</span>
+              </div>
+            <% } %>
           </div>
 
-          <div class="p-2 d-flex flex-column gap-2 flex-grow-1 day-dropzone" data-day-date="<%= day.date %>" style="min-height: 195px;">
-            <% if (daySessions.length === 0) { %>
-              <div class="text-center text-muted small my-auto opacity-50 day-empty-placeholder">Trống</div>
-            <% } else { %>
-              <% const currentScheduleUrl = `/schedule?view=week&date=${weekRange.monday}${selectedClassId ? '&classId=' + selectedClassId : ''}`; %>
-              <% daySessions.forEach(s => { %>
+          <!-- 7 cột ngày trong tuần -->
+          <% weekRange.days.forEach(day => {
+            const isToday = day.date === todayISO();
+            const daySessions = sessionsByDay.get(day.date) || [];
+          %>
+            <div
+              class="gcal-day-col day-dropzone <%= isToday ? 'is-today' : '' %>"
+              data-day-date="<%= day.date %>"
+              data-is-today="<%= isToday ? '1' : '0' %>"
+            >
+              <% daySessions.forEach(s => {
+                const startMin = parseTimeToMin(s.start_time, 18 * 60);
+                const endMin = Math.max(startMin + 15, parseTimeToMin(s.end_time, startMin + 90));
+                const clampedStart = Math.max(GRID_START_MIN, Math.min(GRID_END_HOUR * 60 - 15, startMin));
+                const durationMin = Math.max(15, Math.min(GRID_END_HOUR * 60, endMin) - clampedStart);
+                const topPx = ((clampedStart - GRID_START_MIN) / 60) * HOUR_HEIGHT_PX;
+                const heightPx = Math.max(30, (durationMin / 60) * HOUR_HEIGHT_PX - 2);
+                const shortClass = heightPx < 74 ? 'is-short' : '';
+                const ultraShortClass = heightPx < 50 ? 'is-ultra-short' : '';
+              %>
                 <div
-                  class="session-tile <%= s.status === 'cancelled' ? 'is-cancelled' : s.status === 'completed' ? 'is-completed' : '' %> <%= s.has_conflict ? 'is-conflict' : '' %>"
+                  class="session-tile gcal-event <%= s.status === 'cancelled' ? 'is-cancelled' : s.status === 'completed' ? 'is-completed' : '' %> <%= s.has_conflict ? 'is-conflict' : '' %> <%= s.class_type === 'trial' ? 'is-trial-event' : '' %> <%= shortClass %> <%= ultraShortClass %>"
                   draggable="true"
                   data-session-id="<%= s.id %>"
                   data-session-date="<%= s.session_date %>"
                   data-start-time="<%= s.start_time %>"
-                  title="Kéo thả để chuyển buổi này sang ngày khác"
+                  data-end-time="<%= s.end_time %>"
+                  style="top: <%= topPx.toFixed(1) %>px; height: <%= heightPx.toFixed(1) %>px;"
+                  title="Kéo để đổi ngày & giờ học · Kéo cạnh dưới để chỉnh thời lượng · Bấm tên lớp để điểm danh chi tiết"
                 >
-                  <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block" draggable="false">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                      <span class="fw-bold small text-primary d-inline-flex align-items-center gap-1">
-                        <i class="bi bi-grip-vertical text-muted" style="font-size: 0.78rem;"></i>
-                        <%= s.start_time %>–<%= s.end_time %>
-                      </span>
+                  <div class="gcal-event-body">
+                    <div class="d-flex justify-content-between align-items-start gap-1">
+                      <span class="gcal-event-time" data-role="event-time"><%= s.start_time %>–<%= s.end_time %></span>
                       <% if (s.has_conflict) { %>
-                        <span class="badge bg-danger tile-status-icon" title="Trùng giờ dạy!">Trùng</span>
+                        <span class="badge bg-danger tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;" title="Trùng giờ dạy!">Trùng</span>
                       <% } else if (s.status === 'completed') { %>
-                        <span class="badge bg-success tile-status-icon"><i class="bi bi-check2"></i></span>
+                        <span class="badge bg-success tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;"><i class="bi bi-check2"></i></span>
                       <% } else if (s.status === 'cancelled') { %>
-                        <span class="badge bg-secondary tile-status-icon">Nghỉ</span>
+                        <span class="badge bg-secondary tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;">Nghỉ</span>
                       <% } else { %>
-                        <span class="badge d-none tile-status-icon"></span>
+                        <span class="badge d-none tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;"></span>
                       <% } %>
                     </div>
 
-                    <div class="fw-semibold small text-dark text-truncate tile-class-title <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
-                      <%= s.class_name %>
-                    </div>
+                    <a href="/schedule/sessions/<%= s.id %>" class="text-decoration-none d-block gcal-event-link" draggable="false">
+                      <div class="tile-class-title <%= s.status === 'cancelled' ? 'text-decoration-line-through' : '' %>">
+                        <%= s.class_name %>
+                      </div>
+                    </a>
 
-                    <div class="d-flex flex-wrap gap-1 mt-1">
+                    <div class="gcal-event-meta">
                       <% if (s.class_type === 'trial') { %>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">
                           Học thử / Lẻ
                         </span>
                       <% } else { %>
-                        <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>" style="font-size: 0.68rem;">
+                        <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
                           <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
                         </span>
                       <% } %>
-                      <span class="badge bg-light text-success border" style="font-size: 0.68rem;">
+                      <span class="badge bg-white text-success border">
                         <%= formatVND(s.fee_snapshot) %>
                       </span>
                       <% if (s.is_makeup) { %>
-                        <span class="badge bg-primary-subtle text-primary" style="font-size: 0.68rem;">Dạy bù</span>
+                        <span class="badge bg-primary-subtle text-primary">Bù</span>
                       <% } %>
                       <% const totalAttended = s.present_count + s.absent_count; %>
-                      <span
-                        class="badge bg-white text-dark border tile-attendance-pill <%= s.status === 'completed' ? '' : 'd-none' %>"
-                        style="font-size: 0.68rem;"
-                      >
+                      <span class="badge bg-white text-dark border tile-attendance-pill <%= s.status === 'completed' ? '' : 'd-none' %>">
                         <% if (s.class_type === 'trial' && totalAttended === 0) { %>
                           Đã dạy
                         <% } else { %>
@@ -207,40 +723,41 @@
                         <% } %>
                       </span>
                     </div>
-                  </a>
+                  </div>
 
-                  <!-- Nút chọn nhanh 2 trạng thái: Dạy học / Nghỉ (Optimistic 0ms) -->
-                  <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="mt-2 pt-2 border-top d-flex gap-1 m-0 quick-status-form" data-enrolled="<%= s.active_enrolled_count %>" data-is-trial="<%= s.class_type === 'trial' ? '1' : '0' %>">
+                  <!-- Nút chọn nhanh 2 trạng thái: Dạy / Nghỉ (Optimistic 0ms) -->
+                  <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="m-0 quick-status-form" data-enrolled="<%= s.active_enrolled_count %>" data-is-trial="<%= s.class_type === 'trial' ? '1' : '0' %>">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="redirect_to" value="<%= currentScheduleUrl %>">
                     <button
                       type="submit"
                       name="action"
                       value="teach"
-                      class="btn btn-xs flex-fill py-1 fw-semibold <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success' %>"
-                      style="font-size: 0.72rem;"
+                      class="btn flex-fill quick-status-btn <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success bg-white' %>"
                       title="Tích đã dạy & điểm danh có mặt"
                     >
-                      <i class="bi bi-check2-circle me-1"></i>Dạy
+                      <i class="bi bi-check2"></i> Dạy
                     </button>
                     <button
                       type="submit"
                       name="action"
                       value="cancel"
-                      class="btn btn-xs flex-fill py-1 fw-semibold <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>"
-                      style="font-size: 0.72rem;"
+                      class="btn flex-fill quick-status-btn <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary bg-white' %>"
                       title="Tích nghỉ buổi này (không tính học phí)"
                     >
-                      <i class="bi bi-x-circle me-1"></i>Nghỉ
+                      <i class="bi bi-x"></i> Nghỉ
                     </button>
                   </form>
+
+                  <!-- Cạnh dưới kéo chỉnh thời lượng kết thúc -->
+                  <div class="gcal-resize-handle" title="Kéo lên/xuống để thay đổi giờ kết thúc"></div>
                 </div>
               <% }) %>
-            <% } %>
-          </div>
+            </div>
+          <% }) %>
         </div>
       </div>
-    <% }) %>
+    </div>
   </div>
 <% } else { %>
   <!-- Chế độ xem Tháng: Danh sách buổi học theo ngày -->
@@ -548,11 +1065,11 @@
           </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold">Từ giờ</label>
-            <input type="time" name="start_time" class="form-control" value="18:00" required>
+            <input type="time" id="modal-start-time-input" name="start_time" class="form-control" value="18:00" step="300" required>
           </div>
           <div class="col-md-4">
             <label class="form-label fw-semibold">Đến giờ</label>
-            <input type="time" name="end_time" class="form-control" value="19:30" required>
+            <input type="time" id="modal-end-time-input" name="end_time" class="form-control" value="19:30" step="300" required>
           </div>
         </div>
 
@@ -582,6 +1099,9 @@
 <script>
   (function () {
     document.addEventListener('DOMContentLoaded', function () {
+      const csrfToken = '<%= csrfToken %>';
+
+      // 1. Lọc nhanh theo lớp học
       const classFilterSel = document.getElementById('schedule-class-filter');
       const filterForm = document.getElementById('schedule-filter-form');
       if (classFilterSel && filterForm) {
@@ -590,6 +1110,7 @@
         });
       }
 
+      // 2. Đồng bộ chế độ Thêm buổi lẻ / Học thử & học phí tự động
       const modeRadios = document.querySelectorAll('.session-mode-radio');
       const existingFields = document.getElementById('existing-class-fields');
       const trialFields = document.getElementById('trial-adhoc-fields');
@@ -603,6 +1124,7 @@
         const opt = classIdSelect.options[classIdSelect.selectedIndex];
         if (opt && opt.dataset.fee !== undefined) {
           feeSnapshotInput.value = opt.dataset.fee;
+          feeSnapshotInput.dispatchEvent(new Event('input'));
         }
       }
 
@@ -617,8 +1139,12 @@
           else customTitleInput.removeAttribute('required');
         }
         if (updateFee && feeSnapshotInput) {
-          if (isTrial) feeSnapshotInput.value = '0';
-          else fillFeeFromSelectedClass();
+          if (isTrial) {
+            feeSnapshotInput.value = '0';
+            feeSnapshotInput.dispatchEvent(new Event('input'));
+          } else {
+            fillFeeFromSelectedClass();
+          }
         }
       }
       modeRadios.forEach(function (r) {
@@ -629,155 +1155,49 @@
       }
       syncSessionModeUI(false);
 
-      // Kéo thả buổi học tức thì (Optimistic UI — hiển thị ngay 0ms, tự lưu ngầm không reload trang)
-      const csrfToken = '<%= csrfToken %>';
-      let draggedTile = null;
-      let draggedSourceZone = null;
-      let draggedSourceDate = null;
+      // 3. Modal Tạo buổi mới & nút "+" trên từng ngày
+      const modalEl = document.getElementById('createSessionModal');
+      const dateInput = document.getElementById('modal-session-date-input');
+      const startTimeInput = document.getElementById('modal-start-time-input');
+      const endTimeInput = document.getElementById('modal-end-time-input');
+      const createModal = modalEl ? new bootstrap.Modal(modalEl) : null;
 
-      function syncDayColumnChrome(zone) {
-        if (!zone) return;
-        const date = zone.dataset.dayDate;
-        const tiles = zone.querySelectorAll('.session-tile');
-        const emptyEl = zone.querySelector('.day-empty-placeholder');
-
-        if (tiles.length === 0) {
-          if (!emptyEl) {
-            const div = document.createElement('div');
-            div.className = 'text-center text-muted small my-auto opacity-50 day-empty-placeholder';
-            div.textContent = 'Trống';
-            zone.appendChild(div);
-          }
-        } else if (emptyEl) {
-          emptyEl.remove();
-        }
-
-        const badge = document.querySelector(`[data-day-count="${date}"]`);
-        if (badge) {
-          badge.textContent = String(tiles.length);
-          badge.classList.toggle('d-none', tiles.length === 0);
-        }
+      function openCreateModalAt(dateStr, startHm, endHm) {
+        if (!createModal || !dateInput) return;
+        if (dateStr) dateInput.value = dateStr;
+        if (startHm && startTimeInput) startTimeInput.value = startHm;
+        if (endHm && endTimeInput) endTimeInput.value = endHm;
+        createModal.show();
       }
 
-      function insertTileSorted(zone, tile) {
-        const emptyEl = zone.querySelector('.day-empty-placeholder');
-        if (emptyEl) emptyEl.remove();
-
-        const tileTime = tile.dataset.startTime || '00:00';
-        const existingTiles = Array.from(zone.querySelectorAll('.session-tile')).filter((el) => el !== tile);
-        const insertBeforeEl = existingTiles.find((el) => (el.dataset.startTime || '00:00') > tileTime);
-        if (insertBeforeEl) {
-          zone.insertBefore(tile, insertBeforeEl);
-        } else {
-          zone.appendChild(tile);
-        }
-      }
-
-      async function persistMoveInBackground(tile, sourceZone, sourceDate, targetZone, targetDate, allowConflict = false) {
-        const sessionId = tile.dataset.sessionId;
-        try {
-          const res = await fetch(`/schedule/sessions/${sessionId}/move`, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Accept: 'application/json',
-              'X-CSRF-Token': csrfToken
-            },
-            body: JSON.stringify({ session_date: targetDate, allow_conflict: allowConflict })
-          });
-          const data = await res.json().catch(() => ({ ok: false, message: 'Lỗi kết nối máy chủ.' }));
-
-          if (res.status === 409 && data.code === 'SCHEDULE_CONFLICT' && !allowConflict) {
-            if (confirm(data.message + '\n\nBạn vẫn muốn chuyển buổi học sang ngày này không?')) {
-              return persistMoveInBackground(tile, sourceZone, sourceDate, targetZone, targetDate, true);
-            }
-            // Người dùng chọn Huỷ -> trả thẻ về ngày cũ ngay
-            tile.dataset.sessionDate = sourceDate;
-            insertTileSorted(sourceZone, tile);
-            syncDayColumnChrome(sourceZone);
-            syncDayColumnChrome(targetZone);
-            return false;
-          }
-
-          if (!res.ok || !data.ok) {
-            tile.dataset.sessionDate = sourceDate;
-            insertTileSorted(sourceZone, tile);
-            syncDayColumnChrome(sourceZone);
-            syncDayColumnChrome(targetZone);
-            alert(data.message || 'Không thể chuyển ngày buổi học.');
-            return false;
-          }
-
-          // Thành công! Không cần reload trang — giao diện đã cập nhật tức thì!
-          return true;
-        } catch (_) {
-          tile.dataset.sessionDate = sourceDate;
-          insertTileSorted(sourceZone, tile);
-          syncDayColumnChrome(sourceZone);
-          syncDayColumnChrome(targetZone);
-          alert('Mất kết nối máy chủ, đã hoàn tác về ngày cũ.');
-          return false;
-        }
-      }
-
-      document.querySelectorAll('.session-tile[draggable="true"]').forEach(function (tile) {
-        tile.addEventListener('dragstart', function (e) {
-          draggedTile = tile;
-          draggedSourceZone = tile.closest('.day-dropzone');
-          draggedSourceDate = tile.dataset.sessionDate;
-          tile.classList.add('is-dragging');
-          if (e.dataTransfer) {
-            e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', tile.dataset.sessionId || '');
-          }
-        });
-        tile.addEventListener('dragend', function () {
-          tile.classList.remove('is-dragging');
-          document.querySelectorAll('.day-dropzone.is-drag-over').forEach(function (dz) {
-            dz.classList.remove('is-drag-over');
-          });
+      document.querySelectorAll('.quick-add-day-session').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          openCreateModalAt(btn.dataset.date, '18:00', '19:30');
         });
       });
 
-      document.querySelectorAll('.day-dropzone').forEach(function (zone) {
-        zone.addEventListener('dragover', function (e) {
-          if (!draggedTile) return;
-          e.preventDefault();
-          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-          zone.classList.add('is-drag-over');
-        });
-        zone.addEventListener('dragleave', function (e) {
-          if (!zone.contains(e.relatedTarget)) {
-            zone.classList.remove('is-drag-over');
+      // 4. Copy link Google Calendar (.ics)
+      const copyGcalBtn = document.getElementById('copy-gcal-url-btn');
+      const gcalInput = document.getElementById('gcal-feed-url');
+      if (copyGcalBtn && gcalInput) {
+        copyGcalBtn.addEventListener('click', async function () {
+          if (navigator.clipboard) {
+            await navigator.clipboard.writeText(gcalInput.value);
+          } else {
+            gcalInput.select();
+            document.execCommand('copy');
           }
+          copyGcalBtn.textContent = 'Đã copy!';
+          setTimeout(function () { copyGcalBtn.textContent = 'Copy Link'; }, 2000);
         });
-        zone.addEventListener('drop', function (e) {
-          e.preventDefault();
-          zone.classList.remove('is-drag-over');
-          const targetDate = zone.dataset.dayDate;
-          if (!draggedTile || !targetDate || targetDate === draggedSourceDate) return;
+      }
 
-          const tile = draggedTile;
-          const sourceZone = draggedSourceZone;
-          const sourceDate = draggedSourceDate;
-          draggedTile = null;
-
-          // 1. Di chuyển DOM ngay lập tức (0ms) đúng thứ tự giờ học
-          tile.dataset.sessionDate = targetDate;
-          insertTileSorted(zone, tile);
-          syncDayColumnChrome(sourceZone);
-          syncDayColumnChrome(zone);
-
-          // 2. Lưu ngầm lên server (tự hoàn tác nếu lỗi / trùng lịch bị huỷ)
-          persistMoveInBackground(tile, sourceZone, sourceDate, zone, targetDate, false);
-        });
-      });
-
-      // Nút tích nhanh "Dạy" / "Nghỉ" tức thì 0ms không cần reload trang
+      // 5. Nút tích nhanh "Dạy" / "Nghỉ" tức thì 0ms không cần reload trang
       document.querySelectorAll('.quick-status-form').forEach(function (form) {
         form.querySelectorAll('button[name="action"]').forEach(function (btn) {
           btn.addEventListener('click', async function (e) {
             e.preventDefault();
+            e.stopPropagation();
             if (form.dataset.busy === '1') return;
 
             const action = btn.value;
@@ -798,15 +1218,23 @@
             const prevAttClass = attPill ? attPill.className : '';
             const prevAttText = attPill ? attPill.textContent : '';
 
-            // 1. Đổi giao diện ngay lập tức (0ms)
+            // Đổi giao diện ngay lập tức (0ms)
             if (action === 'teach') {
               tile.classList.remove('is-cancelled');
               tile.classList.add('is-completed');
               if (titleEl) titleEl.classList.remove('text-decoration-line-through');
-              if (teachBtn) teachBtn.classList.replace('btn-outline-success', 'btn-success');
-              if (cancelBtn) cancelBtn.classList.replace('btn-secondary', 'btn-outline-secondary');
+              if (teachBtn) {
+                teachBtn.classList.remove('btn-outline-success', 'bg-white');
+                teachBtn.classList.add('btn-success');
+              }
+              if (cancelBtn) {
+                cancelBtn.classList.remove('btn-secondary');
+                cancelBtn.classList.add('btn-outline-secondary', 'bg-white');
+              }
               if (statusIcon && !tile.classList.contains('is-conflict')) {
                 statusIcon.className = 'badge bg-success tile-status-icon';
+                statusIcon.style.fontSize = '0.6rem';
+                statusIcon.style.padding = '0.18em 0.45em';
                 statusIcon.innerHTML = '<i class="bi bi-check2"></i>';
               }
               if (attPill) {
@@ -817,10 +1245,18 @@
               tile.classList.remove('is-completed');
               tile.classList.add('is-cancelled');
               if (titleEl) titleEl.classList.add('text-decoration-line-through');
-              if (cancelBtn) cancelBtn.classList.replace('btn-outline-secondary', 'btn-secondary');
-              if (teachBtn) teachBtn.classList.replace('btn-success', 'btn-outline-success');
+              if (cancelBtn) {
+                cancelBtn.classList.remove('btn-outline-secondary', 'bg-white');
+                cancelBtn.classList.add('btn-secondary');
+              }
+              if (teachBtn) {
+                teachBtn.classList.remove('btn-success');
+                teachBtn.classList.add('btn-outline-success', 'bg-white');
+              }
               if (statusIcon && !tile.classList.contains('is-conflict')) {
                 statusIcon.className = 'badge bg-secondary tile-status-icon';
+                statusIcon.style.fontSize = '0.6rem';
+                statusIcon.style.padding = '0.18em 0.45em';
                 statusIcon.textContent = 'Nghỉ';
               }
               if (attPill) {
@@ -828,7 +1264,7 @@
               }
             }
 
-            // 2. Lưu ngầm lên server (dùng getAttribute('action') vì button[name="action"] che khuất form.action)
+            // Lưu ngầm lên server (dùng getAttribute('action') vì button[name="action"] che khuất form.action)
             form.dataset.busy = '1';
             try {
               const res = await fetch(endpointUrl, {
@@ -866,32 +1302,485 @@
         });
       });
 
-      const modalEl = document.getElementById('createSessionModal');
-      const dateInput = document.getElementById('modal-session-date-input');
-      if (!modalEl || !dateInput) return;
-      const modal = new bootstrap.Modal(modalEl);
+      // ================= 6. GOOGLE CALENDAR TIME-GRID ENGINE (DRAG DAY+TIME, RESIZE & CLICK-CREATE) =================
+      const bodyGrid = document.getElementById('gcal-body-grid');
+      const scrollBox = document.getElementById('gcal-scroll-box');
+      if (!bodyGrid || !scrollBox) return;
 
-      document.querySelectorAll('.quick-add-day-session').forEach(function (btn) {
+      const GRID_START_MIN = Number(bodyGrid.dataset.gridStartMin || 360); // 06:00
+      const GRID_END_MIN = Number(bodyGrid.dataset.gridEndMin || 1440); // 24:00
+      const MAX_VALID_END_MIN = 23 * 60 + 55; // 23:55 (đảm bảo HH:MM hợp lệ <= 23:59)
+      const HOUR_HEIGHT = Number(bodyGrid.dataset.hourHeight || 68);
+      const dayZones = Array.from(bodyGrid.querySelectorAll('.gcal-day-col'));
+
+      let defaultSnapStep = 15; // Mặc định cách nhau 15 phút (:00, :15, :30, :45); bật 5p hoặc giữ Shift/Option để chọn :40, :20...
+      document.querySelectorAll('.gcal-snap-btn').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          dateInput.value = btn.dataset.date;
-          modal.show();
+          defaultSnapStep = Number(btn.dataset.snapStep || 15);
+          document.querySelectorAll('.gcal-snap-btn').forEach((b) => b.classList.toggle('active', b === btn));
         });
       });
 
-      const copyGcalBtn = document.getElementById('copy-gcal-url-btn');
-      const gcalInput = document.getElementById('gcal-feed-url');
-      if (copyGcalBtn && gcalInput) {
-        copyGcalBtn.addEventListener('click', async function () {
-          if (navigator.clipboard) {
-            await navigator.clipboard.writeText(gcalInput.value);
-          } else {
-            gcalInput.select();
-            document.execCommand('copy');
-          }
-          copyGcalBtn.textContent = 'Đã copy!';
-          setTimeout(function () { copyGcalBtn.textContent = 'Copy Link'; }, 2000);
-        });
+      function parseHm(hm, fallback) {
+        if (!hm || typeof hm !== 'string') return fallback;
+        const p = hm.split(':');
+        const h = Number(p[0]);
+        const m = Number(p[1] || 0);
+        if (Number.isNaN(h) || Number.isNaN(m)) return fallback;
+        return h * 60 + m;
       }
+
+      function minToHm(totalMin) {
+        const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(totalMin)));
+        const h = Math.floor(clamped / 60);
+        const m = clamped % 60;
+        return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+      }
+
+      function snapMinutes(rawMin, step) {
+        return Math.round(rawMin / step) * step;
+      }
+
+      function getEffectiveStep(pointerEvent) {
+        if (pointerEvent && (pointerEvent.shiftKey || pointerEvent.altKey)) return 5;
+        return defaultSnapStep;
+      }
+
+      function minToTopPx(min) {
+        return ((min - GRID_START_MIN) / 60) * HOUR_HEIGHT;
+      }
+
+      function durationToHeightPx(durMin) {
+        return Math.max(28, (durMin / 60) * HOUR_HEIGHT - 2);
+      }
+
+      function applyTileGeometry(tile, startMin, endMin) {
+        const safeStart = Math.max(GRID_START_MIN, Math.min(MAX_VALID_END_MIN - 15, startMin));
+        const safeEnd = Math.max(safeStart + 15, Math.min(23 * 60 + 59, endMin));
+        const topPx = minToTopPx(safeStart);
+        const heightPx = durationToHeightPx(safeEnd - safeStart);
+        const startHm = minToHm(safeStart);
+        const endHm = minToHm(safeEnd);
+
+        tile.style.top = topPx.toFixed(1) + 'px';
+        tile.style.height = heightPx.toFixed(1) + 'px';
+        tile.dataset.startTime = startHm;
+        tile.dataset.endTime = endHm;
+        tile.classList.toggle('is-short', heightPx < 74);
+        tile.classList.toggle('is-ultra-short', heightPx < 50);
+
+        const timeLabel = tile.querySelector('[data-role="event-time"]');
+        if (timeLabel) {
+          timeLabel.textContent = `${startHm}–${endHm}`;
+        }
+      }
+
+      // Chia cột song song tự động như Google Calendar khi có 2 buổi trùng khung giờ trong cùng 1 ngày
+      function layoutDayEvents(zone) {
+        if (!zone) return;
+        const tiles = Array.from(zone.querySelectorAll('.session-tile.gcal-event'));
+        const date = zone.dataset.dayDate;
+        const badge = document.querySelector(`[data-day-count="${date}"]`);
+        if (badge) {
+          badge.textContent = String(tiles.length);
+          badge.classList.toggle('d-none', tiles.length === 0);
+        }
+        if (tiles.length === 0) return;
+
+        const items = tiles
+          .map((tile) => {
+            const sMin = parseHm(tile.dataset.startTime, 18 * 60);
+            const eMin = Math.max(sMin + 15, parseHm(tile.dataset.endTime, sMin + 90));
+            return { tile, sMin, eMin };
+          })
+          .sort((a, b) => a.sMin - b.sMin || b.eMin - a.eMin);
+
+        // Gom nhóm các buổi giao nhau (connected overlap clusters)
+        let cluster = [];
+        let clusterMaxEnd = -1;
+
+        function flushCluster(group) {
+          if (group.length === 0) return;
+          const colEnds = [];
+          group.forEach((item) => {
+            let placedCol = -1;
+            for (let i = 0; i < colEnds.length; i++) {
+              if (colEnds[i] <= item.sMin) {
+                placedCol = i;
+                colEnds[i] = item.eMin;
+                break;
+              }
+            }
+            if (placedCol === -1) {
+              placedCol = colEnds.length;
+              colEnds.push(item.eMin);
+            }
+            item.col = placedCol;
+          });
+
+          const totalCols = colEnds.length;
+          group.forEach((item) => {
+            if (totalCols === 1) {
+              item.tile.style.left = '3px';
+              item.tile.style.right = '3px';
+              item.tile.style.width = 'auto';
+            } else {
+              const pct = 100 / totalCols;
+              item.tile.style.left = `calc(${(item.col * pct).toFixed(2)}% + 2px)`;
+              item.tile.style.width = `calc(${pct.toFixed(2)}% - 4px)`;
+              item.tile.style.right = 'auto';
+            }
+          });
+        }
+
+        items.forEach((item) => {
+          if (cluster.length === 0 || item.sMin < clusterMaxEnd) {
+            cluster.push(item);
+            clusterMaxEnd = Math.max(clusterMaxEnd, item.eMin);
+          } else {
+            flushCluster(cluster);
+            cluster = [item];
+            clusterMaxEnd = item.eMin;
+          }
+        });
+        flushCluster(cluster);
+      }
+
+      dayZones.forEach(layoutDayEvents);
+
+      // Vạch đỏ báo giờ hiện tại trên cột Hôm nay
+      function renderNowIndicator() {
+        const todayZone = bodyGrid.querySelector('.gcal-day-col[data-is-today="1"]');
+        if (!todayZone) return;
+        const now = new Date();
+        const nowMin = now.getHours() * 60 + now.getMinutes();
+        let line = todayZone.querySelector('.gcal-now-line');
+        if (nowMin < GRID_START_MIN || nowMin > GRID_END_MIN) {
+          if (line) line.remove();
+          return;
+        }
+        if (!line) {
+          line = document.createElement('div');
+          line.className = 'gcal-now-line';
+          todayZone.appendChild(line);
+        }
+        line.style.top = minToTopPx(nowMin).toFixed(1) + 'px';
+      }
+      renderNowIndicator();
+      setInterval(renderNowIndicator, 60000);
+
+      // Tự cuộn khung lịch tới buổi học sớm nhất trong tuần (đỡ khoảng trống sáng sớm trên MacBook M2)
+      (function autoScrollToActiveHours() {
+        const allTiles = Array.from(bodyGrid.querySelectorAll('.session-tile.gcal-event'));
+        let targetMin = 7 * 60 + 30; // Mặc định 07:30 nếu tuần trống
+        if (allTiles.length > 0) {
+          const earliest = Math.min(
+            ...allTiles.map((t) => parseHm(t.dataset.startTime, 18 * 60))
+          );
+          targetMin = Math.max(GRID_START_MIN, earliest - 45);
+        }
+        scrollBox.scrollTop = Math.max(0, minToTopPx(targetMin));
+      })();
+
+      // Tooltip nổi hiển thị khung giờ trực quan khi đang kéo
+      let dragTooltip = null;
+      function showDragTooltip(x, y, text) {
+        if (!dragTooltip) {
+          dragTooltip = document.createElement('div');
+          dragTooltip.className = 'gcal-drag-tooltip';
+          document.body.appendChild(dragTooltip);
+        }
+        dragTooltip.textContent = text;
+        dragTooltip.style.left = (x + 14) + 'px';
+        dragTooltip.style.top = (y + 14) + 'px';
+      }
+      function hideDragTooltip() {
+        if (dragTooltip) {
+          dragTooltip.remove();
+          dragTooltip = null;
+        }
+      }
+
+      function findDayZoneAtClientX(clientX) {
+        for (const z of dayZones) {
+          const r = z.getBoundingClientRect();
+          if (clientX >= r.left && clientX <= r.right) return z;
+        }
+        return null;
+      }
+
+      function clientYToGridMinutes(clientY) {
+        const gridRect = bodyGrid.getBoundingClientRect();
+        const relY = clientY - gridRect.top;
+        return GRID_START_MIN + (relY / HOUR_HEIGHT) * 60;
+      }
+
+      // Lưu ngầm thay đổi Ngày + Giờ bắt đầu + Giờ kết thúc (0ms Optimistic UI)
+      async function persistSessionSchedule(tile, prevState, nextState, allowConflict = false) {
+        const sessionId = tile.dataset.sessionId;
+        try {
+          const res = await fetch(`/schedule/sessions/${sessionId}/move`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Accept: 'application/json',
+              'X-CSRF-Token': csrfToken
+            },
+            body: JSON.stringify({
+              session_date: nextState.date,
+              start_time: nextState.startHm,
+              end_time: nextState.endHm,
+              allow_conflict: allowConflict
+            })
+          });
+          const data = await res.json().catch(() => ({ ok: false, message: 'Lỗi kết nối máy chủ.' }));
+
+          if (res.status === 409 && data.code === 'SCHEDULE_CONFLICT' && !allowConflict) {
+            if (confirm(data.message + '\n\nBạn vẫn muốn giữ lịch ở khung giờ này không?')) {
+              return persistSessionSchedule(tile, prevState, nextState, true);
+            }
+            revertTile(tile, prevState, nextState.zone);
+            return false;
+          }
+
+          if (!res.ok || !data.ok) {
+            revertTile(tile, prevState, nextState.zone);
+            alert(data.message || 'Không thể cập nhật thời gian buổi học.');
+            return false;
+          }
+
+          return true;
+        } catch (_) {
+          revertTile(tile, prevState, nextState.zone);
+          alert('Mất kết nối máy chủ, đã hoàn tác về khung giờ cũ.');
+          return false;
+        }
+      }
+
+      function revertTile(tile, prevState, currentZone) {
+        tile.dataset.sessionDate = prevState.date;
+        if (prevState.zone && tile.parentElement !== prevState.zone) {
+          prevState.zone.appendChild(tile);
+        }
+        applyTileGeometry(tile, prevState.startMin, prevState.endMin);
+        layoutDayEvents(prevState.zone);
+        if (currentZone && currentZone !== prevState.zone) {
+          layoutDayEvents(currentZone);
+        }
+      }
+
+      // Chặn HTML5 native drag ghost để dùng Pointer Events mượt 60fps trên Trackpad MacBook M2
+      bodyGrid.querySelectorAll('.session-tile[draggable="true"]').forEach(function (tile) {
+        tile.addEventListener('dragstart', function (e) {
+          e.preventDefault();
+        });
+      });
+
+      let suppressNextLinkClick = false;
+      bodyGrid.addEventListener('click', function (e) {
+        if (suppressNextLinkClick) {
+          const link = e.target.closest('a.gcal-event-link');
+          if (link) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+          suppressNextLinkClick = false;
+        }
+      }, true);
+
+      // Xử lý Kéo di chuyển (Ngày + Giờ) & Kéo cạnh dưới (Đổi thời lượng) trên thẻ buổi học
+      let activeGesture = null;
+
+      bodyGrid.addEventListener('pointerdown', function (e) {
+        if (e.button !== 0) return;
+
+        // Bỏ qua nếu bấm vào nút Dạy / Nghỉ
+        if (e.target.closest('.quick-status-form') || e.target.closest('button')) return;
+
+        const resizeHandle = e.target.closest('.gcal-resize-handle');
+        const tile = e.target.closest('.session-tile.gcal-event');
+
+        if (tile) {
+          const sourceZone = tile.closest('.gcal-day-col');
+          if (!sourceZone) return;
+          const startMin = parseHm(tile.dataset.startTime, 18 * 60);
+          const endMin = Math.max(startMin + 15, parseHm(tile.dataset.endTime, startMin + 90));
+          const pointerMin = clientYToGridMinutes(e.clientY);
+
+          activeGesture = {
+            type: resizeHandle ? 'resize' : 'move',
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            started: false,
+            tile,
+            sourceZone,
+            currentZone: sourceZone,
+            origDate: tile.dataset.sessionDate,
+            origStartMin: startMin,
+            origEndMin: endMin,
+            durationMin: endMin - startMin,
+            grabOffsetMin: pointerMin - startMin,
+            liveStartMin: startMin,
+            liveEndMin: endMin
+          };
+          return;
+        }
+
+        // Bấm/kéo vào ô giờ trống -> tạo khung chọn giờ mở Modal Thêm buổi mới như Google Calendar
+        const emptyZone = e.target.closest('.gcal-day-col');
+        if (emptyZone) {
+          const step = getEffectiveStep(e);
+          const rawMin = clientYToGridMinutes(e.clientY);
+          const anchorMin = Math.max(GRID_START_MIN, Math.min(MAX_VALID_END_MIN - 30, Math.floor(rawMin / step) * step));
+          activeGesture = {
+            type: 'slot-create',
+            pointerId: e.pointerId,
+            startX: e.clientX,
+            startY: e.clientY,
+            started: false,
+            zone: emptyZone,
+            date: emptyZone.dataset.dayDate,
+            anchorMin,
+            liveStartMin: anchorMin,
+            liveEndMin: Math.min(MAX_VALID_END_MIN, anchorMin + 90),
+            ghostEl: null
+          };
+        }
+      });
+
+      window.addEventListener('pointermove', function (e) {
+        if (!activeGesture || e.pointerId !== activeGesture.pointerId) return;
+
+        const dx = e.clientX - activeGesture.startX;
+        const dy = e.clientY - activeGesture.startY;
+        if (!activeGesture.started) {
+          if (Math.hypot(dx, dy) < 5) return;
+          activeGesture.started = true;
+          if (activeGesture.type === 'move') {
+            activeGesture.tile.classList.add('is-pointer-dragging');
+            activeGesture.tile.style.left = '3px';
+            activeGesture.tile.style.right = '3px';
+            activeGesture.tile.style.width = 'auto';
+          } else if (activeGesture.type === 'resize') {
+            activeGesture.tile.classList.add('is-pointer-resizing');
+          } else if (activeGesture.type === 'slot-create') {
+            const ghost = document.createElement('div');
+            ghost.className = 'gcal-create-ghost';
+            activeGesture.zone.appendChild(ghost);
+            activeGesture.ghostEl = ghost;
+          }
+        }
+
+        // Tự cuộn khung lịch khi kéo sát mép trên / dưới
+        const sbRect = scrollBox.getBoundingClientRect();
+        if (e.clientY < sbRect.top + 42) {
+          scrollBox.scrollTop -= 14;
+        } else if (e.clientY > sbRect.bottom - 42) {
+          scrollBox.scrollTop += 14;
+        }
+
+        const step = getEffectiveStep(e);
+        const pointerMin = clientYToGridMinutes(e.clientY);
+
+        if (activeGesture.type === 'move') {
+          const hoveredZone = findDayZoneAtClientX(e.clientX);
+          if (hoveredZone && hoveredZone !== activeGesture.currentZone) {
+            activeGesture.currentZone.classList.remove('is-drag-over');
+            hoveredZone.classList.add('is-drag-over');
+            hoveredZone.appendChild(activeGesture.tile);
+            activeGesture.currentZone = hoveredZone;
+          } else if (hoveredZone) {
+            hoveredZone.classList.add('is-drag-over');
+          }
+
+          let nextStart = snapMinutes(pointerMin - activeGesture.grabOffsetMin, step);
+          const maxStart = Math.max(GRID_START_MIN, MAX_VALID_END_MIN - activeGesture.durationMin);
+          nextStart = Math.max(GRID_START_MIN, Math.min(maxStart, nextStart));
+          const nextEnd = Math.min(23 * 60 + 59, nextStart + activeGesture.durationMin);
+
+          activeGesture.liveStartMin = nextStart;
+          activeGesture.liveEndMin = nextEnd;
+          applyTileGeometry(activeGesture.tile, nextStart, nextEnd);
+
+          const stepHint = step === 5 ? ' · lẻ 5p' : '';
+          showDragTooltip(e.clientX, e.clientY, `${minToHm(nextStart)} – ${minToHm(nextEnd)}${stepHint}`);
+        } else if (activeGesture.type === 'resize') {
+          let nextEnd = snapMinutes(pointerMin, step);
+          nextEnd = Math.max(activeGesture.origStartMin + 15, Math.min(MAX_VALID_END_MIN, nextEnd));
+          activeGesture.liveEndMin = nextEnd;
+          applyTileGeometry(activeGesture.tile, activeGesture.origStartMin, nextEnd);
+
+          const dur = nextEnd - activeGesture.origStartMin;
+          showDragTooltip(e.clientX, e.clientY, `${minToHm(activeGesture.origStartMin)} – ${minToHm(nextEnd)} (${dur}p)`);
+        } else if (activeGesture.type === 'slot-create' && activeGesture.ghostEl) {
+          const curMin = Math.max(GRID_START_MIN, Math.min(MAX_VALID_END_MIN, snapMinutes(pointerMin, step)));
+          const sMin = Math.min(activeGesture.anchorMin, curMin);
+          const eMin = Math.max(sMin + 30, Math.max(activeGesture.anchorMin + step, curMin));
+          activeGesture.liveStartMin = sMin;
+          activeGesture.liveEndMin = Math.min(MAX_VALID_END_MIN, eMin);
+
+          activeGesture.ghostEl.style.top = minToTopPx(activeGesture.liveStartMin).toFixed(1) + 'px';
+          activeGesture.ghostEl.style.height = durationToHeightPx(activeGesture.liveEndMin - activeGesture.liveStartMin).toFixed(1) + 'px';
+          activeGesture.ghostEl.textContent = `+ ${minToHm(activeGesture.liveStartMin)} – ${minToHm(activeGesture.liveEndMin)}`;
+        }
+      });
+
+      function finishPointerGesture(e) {
+        if (!activeGesture || (e && e.pointerId !== undefined && e.pointerId !== activeGesture.pointerId)) return;
+        const g = activeGesture;
+        activeGesture = null;
+        hideDragTooltip();
+        dayZones.forEach((z) => z.classList.remove('is-drag-over'));
+
+        if (g.type === 'slot-create') {
+          if (g.ghostEl) g.ghostEl.remove();
+          // Cả bấm đơn hoặc kéo chọn vùng trống trên lưới đều mở Modal tạo buổi học đúng khung giờ đó
+          openCreateModalAt(g.date, minToHm(g.liveStartMin), minToHm(g.liveEndMin));
+          return;
+        }
+
+        g.tile.classList.remove('is-pointer-dragging', 'is-pointer-resizing');
+        if (!g.started) return;
+
+        suppressNextLinkClick = true;
+        setTimeout(function () { suppressNextLinkClick = false; }, 120);
+
+        const targetDate = g.currentZone.dataset.dayDate;
+        const changed =
+          targetDate !== g.origDate ||
+          g.liveStartMin !== g.origStartMin ||
+          g.liveEndMin !== g.origEndMin;
+
+        g.tile.dataset.sessionDate = targetDate;
+        applyTileGeometry(g.tile, g.liveStartMin, g.liveEndMin);
+        layoutDayEvents(g.sourceZone);
+        if (g.currentZone !== g.sourceZone) {
+          layoutDayEvents(g.currentZone);
+        }
+
+        if (!changed) return;
+
+        persistSessionSchedule(
+          g.tile,
+          {
+            zone: g.sourceZone,
+            date: g.origDate,
+            startMin: g.origStartMin,
+            endMin: g.origEndMin
+          },
+          {
+            zone: g.currentZone,
+            date: targetDate,
+            startHm: minToHm(g.liveStartMin),
+            endHm: minToHm(g.liveEndMin)
+          },
+          false
+        );
+      }
+
+      window.addEventListener('pointerup', finishPointerGesture);
+      window.addEventListener('pointercancel', finishPointerGesture);
     });
   })();
 </script>
