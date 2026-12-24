@@ -183,10 +183,10 @@
     border-color: #7dd3fc;
   }
 
-  /* Khung lưới giờ (06:00 -> 24:00 = 18 tiếng * 68px = 1224px) */
+  /* Khung lưới giờ (06:00 -> 24:00 = 18 tiếng * 72px = 1296px) */
   .gcal-body-grid {
-    --hour-h: 68px;
-    --half-h: 34px;
+    --hour-h: 72px;
+    --half-h: 36px;
     display: grid;
     grid-template-columns: 56px repeat(7, minmax(0, 1fr));
     position: relative;
@@ -302,73 +302,103 @@
     left: 3px;
     right: 3px;
     z-index: 10;
-    padding: 0.32rem 0.44rem 0.36rem 0.48rem;
+    padding: 0.34rem 0.44rem 0.34rem 0.48rem;
     border-radius: 9px;
     border: 1px solid #bae6fd;
-    border-left: 4px solid #0284c7;
-    background: rgba(240, 249, 255, 0.96);
-    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+    border-left: 3.5px solid #0284c7;
+    background: #f0f9ff;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+    gap: 2px;
     overflow: hidden;
     cursor: grab;
     touch-action: none;
-    transition: box-shadow 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+    transition: box-shadow 0.16s ease, background-color 0.16s ease, border-color 0.16s ease, width 0.14s ease, left 0.14s ease;
+  }
+
+  /* Thẻ xếp chồng kiểu Google Calendar Cascade có viền trắng tách lớp rõ ràng */
+  .session-tile.gcal-event.is-cascaded {
+    box-shadow: -2px -2px 0 0 #ffffff, 0 4px 12px rgba(15, 23, 42, 0.11);
   }
 
   .session-tile.gcal-event:hover {
     transform: none;
-    z-index: 15;
-    box-shadow: 0 8px 20px rgba(2, 132, 199, 0.18);
+    z-index: 35 !important;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.18);
+  }
+
+  /* Khi 2 ca trùng khít giờ bắt đầu (chia đôi cột hẹp), rê chuột vào tự bung rộng toàn cột để đọc trọn tên & thao tác */
+  .session-tile.gcal-event.is-narrow:hover {
+    left: 3px !important;
+    width: calc(100% - 6px) !important;
   }
 
   .session-tile.gcal-event.is-completed {
-    background: rgba(240, 253, 244, 0.97);
+    background: #f0fdf4;
     border-color: #bbf7d0;
     border-left-color: #16a34a;
   }
 
   .session-tile.gcal-event.is-cancelled {
-    background: rgba(248, 250, 252, 0.95);
+    background: #f8fafc;
     border-color: #cbd5e1;
     border-left-color: #94a3b8;
-    opacity: 0.84;
+  }
+
+  .session-tile.gcal-event.is-cancelled .tile-class-title,
+  .session-tile.gcal-event.is-cancelled .gcal-fee-text {
+    opacity: 0.68;
   }
 
   .session-tile.gcal-event.is-conflict {
-    background: rgba(254, 242, 242, 0.97);
+    background: #fef2f2;
     border-color: #fecaca;
     border-left-color: #dc2626;
   }
 
   .session-tile.gcal-event.is-trial-event:not(.is-completed):not(.is-cancelled):not(.is-conflict) {
-    background: rgba(236, 253, 245, 0.96);
+    background: #ecfdf5;
     border-color: #a7f3d0;
     border-left-color: #0d9488;
   }
 
   .session-tile.gcal-event.is-pointer-dragging,
   .session-tile.gcal-event.is-pointer-resizing {
-    z-index: 40 !important;
+    z-index: 45 !important;
     cursor: grabbing;
     box-shadow: 0 14px 30px rgba(15, 23, 42, 0.24) !important;
-    opacity: 0.95;
+    opacity: 0.96;
     transition: none !important;
   }
 
   .gcal-event-body {
     min-height: 0;
     overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .gcal-event-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    min-width: 0;
   }
 
   .gcal-event-time {
-    font-size: 0.71rem;
+    font-size: 0.7rem;
     font-weight: 700;
     color: #0369a1;
     font-variant-numeric: tabular-nums;
     line-height: 1.15;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .session-tile.gcal-event.is-completed .gcal-event-time {
@@ -379,50 +409,146 @@
     color: #64748b;
   }
 
+  /* Chấm tròn icon trạng thái gọn 15x15 — không bao giờ đè hay cắt chữ khung giờ */
+  .gcal-event .tile-status-icon {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    padding: 0 !important;
+    font-size: 0.62rem !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    line-height: 1;
+  }
+
   .gcal-event .tile-class-title {
-    font-size: 0.77rem;
+    font-size: 0.76rem;
     font-weight: 700;
     color: #0f172a;
-    line-height: 1.22;
-    margin-top: 1px;
+    line-height: 1.24;
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     white-space: normal;
+    word-break: break-word;
   }
 
+  /* Dòng thông tin phụ gọn trên 1 hàng duy nhất — không bao giờ bị cắt đôi giá tiền */
   .gcal-event-meta {
     display: flex;
-    flex-wrap: wrap;
-    gap: 3px;
-    margin-top: 3px;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+    overflow: hidden;
+    min-width: 0;
+    line-height: 1.2;
   }
 
-  .gcal-event-meta .badge {
-    font-size: 0.63rem;
-    padding: 0.2em 0.48em;
-    font-weight: 600;
-  }
-
-  .gcal-event .quick-status-form {
-    margin-top: 3px !important;
-    padding-top: 3px !important;
-    border-top: 1px solid rgba(15, 23, 42, 0.07);
-    display: flex;
-    gap: 3px;
+  .gcal-type-tag {
+    display: inline-block;
+    font-size: 0.61rem;
+    font-weight: 700;
+    padding: 1px 5px;
+    border-radius: 4px;
+    line-height: 1.25;
     flex-shrink: 0;
   }
 
-  .gcal-event .quick-status-btn {
-    font-size: 0.67rem;
-    font-weight: 700;
-    padding: 1px 4px;
-    line-height: 1.35;
-    border-radius: 6px;
+  .gcal-type-1on1 {
+    background: #fef3c7;
+    color: #92400e;
   }
 
-  /* Ẩn bớt nhãn phụ khi buổi học ngắn (< 60 phút) để không tràn khung */
+  .gcal-type-group {
+    background: #e0f2fe;
+    color: #075985;
+  }
+
+  .gcal-type-trial {
+    background: #d1fae5;
+    color: #065f46;
+  }
+
+  .gcal-fee-text {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #059669;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .session-tile.gcal-event.is-narrow:not(:hover) .gcal-type-tag {
+    display: none;
+  }
+
+  /* Thanh nút Dạy / Nghỉ dạng Segmented Pill gọn 1 hàng ngang (cao 22px, không bao giờ rớt thành 2 dòng) */
+  .gcal-event .quick-status-form {
+    margin-top: auto !important;
+    padding: 1.5px !important;
+    background: rgba(255, 255, 255, 0.84);
+    border: 1px solid rgba(15, 23, 42, 0.09);
+    border-radius: 7px;
+    display: flex;
+    gap: 2px;
+    flex-shrink: 0;
+    height: 23px;
+  }
+
+  .gcal-event .quick-status-btn {
+    font-size: 0.66rem;
+    font-weight: 700;
+    padding: 0 4px !important;
+    line-height: 1 !important;
+    border-radius: 5px !important;
+    border: none !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    white-space: nowrap;
+    min-width: 0;
+    box-shadow: none !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-outline-success {
+    background: transparent !important;
+    color: #15803d !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-outline-success:hover {
+    background: #dcfce7 !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-success {
+    background: #16a34a !important;
+    color: #ffffff !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-outline-secondary {
+    background: transparent !important;
+    color: #64748b !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-outline-secondary:hover {
+    background: #e2e8f0 !important;
+    color: #334155 !important;
+  }
+
+  .gcal-event .quick-status-btn.btn-secondary {
+    background: #64748b !important;
+    color: #ffffff !important;
+  }
+
+  /* Khi thẻ bị chia cột quá hẹp, chỉ hiện icon ✓ | ✕ gọn gàng, rê chuột vào hiện đầy đủ chữ Dạy | Nghỉ */
+  .session-tile.gcal-event.is-narrow:not(:hover) .qbtn-label {
+    display: none;
+  }
+
+  /* Ẩn bớt nhãn phụ khi buổi học ngắn (< 65 phút) để không tràn khung */
   .session-tile.gcal-event.is-short .gcal-event-meta {
     display: none;
   }
@@ -580,7 +706,7 @@
   <%
     const GRID_START_HOUR = 6;
     const GRID_END_HOUR = 24;
-    const HOUR_HEIGHT_PX = 68;
+    const HOUR_HEIGHT_PX = 72;
     const GRID_START_MIN = GRID_START_HOUR * 60;
     const GRID_TOTAL_MIN = (GRID_END_HOUR - GRID_START_HOUR) * 60;
     const currentScheduleUrl = `/schedule?view=week&date=${weekRange.monday}${selectedClassId ? '&classId=' + selectedClassId : ''}`;
@@ -679,16 +805,16 @@
                   title="Kéo để đổi ngày & giờ học · Kéo cạnh dưới để chỉnh thời lượng · Bấm tên lớp để điểm danh chi tiết"
                 >
                   <div class="gcal-event-body">
-                    <div class="d-flex justify-content-between align-items-start gap-1">
+                    <div class="gcal-event-top">
                       <span class="gcal-event-time" data-role="event-time"><%= s.start_time %>–<%= s.end_time %></span>
                       <% if (s.has_conflict) { %>
-                        <span class="badge bg-danger tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;" title="Trùng giờ dạy!">Trùng</span>
+                        <span class="badge bg-danger tile-status-icon" title="Trùng giờ dạy!">!</span>
                       <% } else if (s.status === 'completed') { %>
-                        <span class="badge bg-success tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;"><i class="bi bi-check2"></i></span>
+                        <span class="badge bg-success tile-status-icon" title="Đã dạy"><i class="bi bi-check2"></i></span>
                       <% } else if (s.status === 'cancelled') { %>
-                        <span class="badge bg-secondary tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;">Nghỉ</span>
+                        <span class="badge bg-secondary tile-status-icon" title="Đã báo nghỉ"><i class="bi bi-dash"></i></span>
                       <% } else { %>
-                        <span class="badge d-none tile-status-icon" style="font-size: 0.6rem; padding: 0.18em 0.45em;"></span>
+                        <span class="badge d-none tile-status-icon"></span>
                       <% } %>
                     </div>
 
@@ -698,34 +824,23 @@
                       </div>
                     </a>
 
+                    <% const totalAttended = s.present_count + s.absent_count; %>
                     <div class="gcal-event-meta">
                       <% if (s.class_type === 'trial') { %>
-                        <span class="badge bg-success-subtle text-success border border-success-subtle">
-                          Học thử / Lẻ
-                        </span>
+                        <span class="gcal-type-tag gcal-type-trial">Học thử / Lẻ</span>
+                      <% } else if (s.class_type === 'one_on_one') { %>
+                        <span class="gcal-type-tag gcal-type-1on1">1-1</span>
                       <% } else { %>
-                        <span class="badge <%= s.class_type === 'one_on_one' ? 'bg-warning text-dark' : 'bg-info text-dark' %>">
-                          <%= s.class_type === 'one_on_one' ? '1-1' : 'Nhóm' %>
-                        </span>
+                        <span class="gcal-type-tag gcal-type-group">Nhóm</span>
                       <% } %>
-                      <span class="badge bg-white text-success border">
-                        <%= formatVND(s.fee_snapshot) %>
-                      </span>
-                      <% if (s.is_makeup) { %>
-                        <span class="badge bg-primary-subtle text-primary">Bù</span>
-                      <% } %>
-                      <% const totalAttended = s.present_count + s.absent_count; %>
-                      <span class="badge bg-white text-dark border tile-attendance-pill <%= s.status === 'completed' ? '' : 'd-none' %>">
-                        <% if (s.class_type === 'trial' && totalAttended === 0) { %>
-                          Đã dạy
-                        <% } else { %>
-                          <%= s.present_count %>/<%= totalAttended %> có mặt
-                        <% } %>
+                      <span class="gcal-fee-text"><%= formatVND(s.fee_snapshot) %><%= s.is_makeup ? ' · Bù' : '' %></span>
+                      <span class="d-none tile-attendance-pill">
+                        <% if (s.class_type === 'trial' && totalAttended === 0) { %>Đã dạy<% } else { %><%= s.present_count %>/<%= totalAttended %> có mặt<% } %>
                       </span>
                     </div>
                   </div>
 
-                  <!-- Nút chọn nhanh 2 trạng thái: Dạy / Nghỉ (Optimistic 0ms) -->
+                  <!-- Thanh Segmented chọn nhanh 2 trạng thái: Dạy / Nghỉ (gọn 1 dòng, Optimistic 0ms) -->
                   <form action="/schedule/sessions/<%= s.id %>/quick-status" method="POST" class="m-0 quick-status-form" data-enrolled="<%= s.active_enrolled_count %>" data-is-trial="<%= s.class_type === 'trial' ? '1' : '0' %>">
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <input type="hidden" name="redirect_to" value="<%= currentScheduleUrl %>">
@@ -733,19 +848,19 @@
                       type="submit"
                       name="action"
                       value="teach"
-                      class="btn flex-fill quick-status-btn <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success bg-white' %>"
+                      class="btn flex-fill quick-status-btn <%= s.status === 'completed' ? 'btn-success' : 'btn-outline-success' %>"
                       title="Tích đã dạy & điểm danh có mặt"
                     >
-                      <i class="bi bi-check2"></i> Dạy
+                      <i class="bi bi-check2"></i><span class="qbtn-label">Dạy</span>
                     </button>
                     <button
                       type="submit"
                       name="action"
                       value="cancel"
-                      class="btn flex-fill quick-status-btn <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary bg-white' %>"
+                      class="btn flex-fill quick-status-btn <%= s.status === 'cancelled' ? 'btn-secondary' : 'btn-outline-secondary' %>"
                       title="Tích nghỉ buổi này (không tính học phí)"
                     >
-                      <i class="bi bi-x"></i> Nghỉ
+                      <i class="bi bi-x"></i><span class="qbtn-label">Nghỉ</span>
                     </button>
                   </form>
 
@@ -1224,43 +1339,34 @@
               tile.classList.add('is-completed');
               if (titleEl) titleEl.classList.remove('text-decoration-line-through');
               if (teachBtn) {
-                teachBtn.classList.remove('btn-outline-success', 'bg-white');
+                teachBtn.classList.remove('btn-outline-success');
                 teachBtn.classList.add('btn-success');
               }
               if (cancelBtn) {
                 cancelBtn.classList.remove('btn-secondary');
-                cancelBtn.classList.add('btn-outline-secondary', 'bg-white');
+                cancelBtn.classList.add('btn-outline-secondary');
               }
               if (statusIcon && !tile.classList.contains('is-conflict')) {
                 statusIcon.className = 'badge bg-success tile-status-icon';
-                statusIcon.style.fontSize = '0.6rem';
-                statusIcon.style.padding = '0.18em 0.45em';
+                statusIcon.title = 'Đã dạy';
                 statusIcon.innerHTML = '<i class="bi bi-check2"></i>';
-              }
-              if (attPill) {
-                attPill.textContent = isTrial && enrolledCount === 0 ? 'Đã dạy' : `${enrolledCount}/${enrolledCount} có mặt`;
-                attPill.classList.remove('d-none');
               }
             } else if (action === 'cancel') {
               tile.classList.remove('is-completed');
               tile.classList.add('is-cancelled');
               if (titleEl) titleEl.classList.add('text-decoration-line-through');
               if (cancelBtn) {
-                cancelBtn.classList.remove('btn-outline-secondary', 'bg-white');
+                cancelBtn.classList.remove('btn-outline-secondary');
                 cancelBtn.classList.add('btn-secondary');
               }
               if (teachBtn) {
                 teachBtn.classList.remove('btn-success');
-                teachBtn.classList.add('btn-outline-success', 'bg-white');
+                teachBtn.classList.add('btn-outline-success');
               }
               if (statusIcon && !tile.classList.contains('is-conflict')) {
                 statusIcon.className = 'badge bg-secondary tile-status-icon';
-                statusIcon.style.fontSize = '0.6rem';
-                statusIcon.style.padding = '0.18em 0.45em';
-                statusIcon.textContent = 'Nghỉ';
-              }
-              if (attPill) {
-                attPill.classList.add('d-none');
+                statusIcon.title = 'Đã báo nghỉ';
+                statusIcon.innerHTML = '<i class="bi bi-dash"></i>';
               }
             }
 
@@ -1375,7 +1481,9 @@
         }
       }
 
-      // Chia cột song song tự động như Google Calendar khi có 2 buổi trùng khung giờ trong cùng 1 ngày
+      // Xếp lớp sự kiện thông minh chuẩn Google Calendar:
+      // - Nếu 2 buổi lệch giờ bắt đầu >= 25 phút (VD 18:00 & 18:30, hoặc 20:00 & 21:00): xếp chồng Cascade (thụt lề nhẹ 14px) để cả 2 thẻ đều giữ ~90-95% bề ngang, hiển thị rõ trọn tên học sinh!
+      // - Chỉ khi 2 buổi bắt đầu sát nhau (< 25 phút): mới chia cột song song và bật chế độ .is-narrow (rê chuột vào tự bung rộng 100%).
       function layoutDayEvents(zone) {
         if (!zone) return;
         const tiles = Array.from(zone.querySelectorAll('.session-tile.gcal-event'));
@@ -1391,16 +1499,64 @@
           .map((tile) => {
             const sMin = parseHm(tile.dataset.startTime, 18 * 60);
             const eMin = Math.max(sMin + 15, parseHm(tile.dataset.endTime, sMin + 90));
-            return { tile, sMin, eMin };
+            const isCancelled = tile.classList.contains('is-cancelled') ? 1 : 0;
+            return { tile, sMin, eMin, isCancelled };
           })
-          .sort((a, b) => a.sMin - b.sMin || b.eMin - a.eMin);
+          .sort((a, b) => a.sMin - b.sMin || b.isCancelled - a.isCancelled || b.eMin - a.eMin);
 
-        // Gom nhóm các buổi giao nhau (connected overlap clusters)
         let cluster = [];
         let clusterMaxEnd = -1;
 
         function flushCluster(group) {
           if (group.length === 0) return;
+          if (group.length === 1) {
+            const t = group[0].tile;
+            t.style.left = '3px';
+            t.style.right = '3px';
+            t.style.width = 'auto';
+            t.style.zIndex = '10';
+            t.classList.remove('is-cascaded', 'is-narrow');
+            return;
+          }
+
+          // Kiểm tra có cặp nào trùng sát giờ bắt đầu (< 25 phút) không
+          let hasNearSameStart = false;
+          for (let i = 1; i < group.length; i++) {
+            if (group[i].sMin - group[i - 1].sMin < 25) {
+              hasNearSameStart = true;
+              break;
+            }
+          }
+
+          if (!hasNearSameStart) {
+            // Chế độ Google Calendar Cascade: mỗi thẻ giao nhau thụt nhẹ 13px (tự về sát lề trái khi thẻ trước đã kết thúc), giữ 88-96% bề ngang cột!
+            const lvlEnds = [];
+            group.forEach((item, idx) => {
+              let lvl = -1;
+              for (let i = 0; i < lvlEnds.length; i++) {
+                if (lvlEnds[i] <= item.sMin) {
+                  lvl = i;
+                  lvlEnds[i] = item.eMin;
+                  break;
+                }
+              }
+              if (lvl === -1) {
+                lvl = lvlEnds.length;
+                lvlEnds.push(item.eMin);
+              }
+              const indentPx = Math.min(lvl * 13, 30);
+              const rightTrimPx = lvl === 0 && group.length > 1 ? 7 : 3;
+              item.tile.style.left = (3 + indentPx) + 'px';
+              item.tile.style.right = rightTrimPx + 'px';
+              item.tile.style.width = 'auto';
+              item.tile.style.zIndex = String(10 + idx);
+              item.tile.classList.toggle('is-cascaded', idx > 0);
+              item.tile.classList.remove('is-narrow');
+            });
+            return;
+          }
+
+          // Chế độ chia cột song song khi bắt đầu cùng giờ + gắn .is-narrow (rê chuột vào tự bung rộng toàn cột)
           const colEnds = [];
           group.forEach((item) => {
             let placedCol = -1;
@@ -1419,16 +1575,21 @@
           });
 
           const totalCols = colEnds.length;
-          group.forEach((item) => {
+          group.forEach((item, idx) => {
             if (totalCols === 1) {
               item.tile.style.left = '3px';
               item.tile.style.right = '3px';
               item.tile.style.width = 'auto';
+              item.tile.style.zIndex = '10';
+              item.tile.classList.remove('is-cascaded', 'is-narrow');
             } else {
               const pct = 100 / totalCols;
               item.tile.style.left = `calc(${(item.col * pct).toFixed(2)}% + 2px)`;
               item.tile.style.width = `calc(${pct.toFixed(2)}% - 4px)`;
               item.tile.style.right = 'auto';
+              item.tile.style.zIndex = String(10 + idx);
+              item.tile.classList.remove('is-cascaded');
+              item.tile.classList.add('is-narrow');
             }
           });
         }
