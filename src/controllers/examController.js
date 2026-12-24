@@ -234,6 +234,14 @@ async function postOnlineConfig(req, res) {
       allowed_class: req.body.allowed_class,
       exam_password: req.body.exam_password,
       anti_cheat: req.body.anti_cheat === '1' || req.body.anti_cheat === 'on',
+      max_away_seconds: req.body.max_away_seconds,
+      require_fullscreen:
+        req.body.require_fullscreen === '1' || req.body.require_fullscreen === 'on',
+      desktop_only: req.body.desktop_only === '1' || req.body.desktop_only === 'on',
+      one_question_at_a_time:
+        req.body.one_question_at_a_time === '1' || req.body.one_question_at_a_time === 'on',
+      anti_capture_mode: req.body.anti_capture_mode,
+      noise_strength: req.body.noise_strength,
       shuffle_questions: req.body.shuffle_questions === '1' || req.body.shuffle_questions === 'on',
       shuffle_options: req.body.shuffle_options === '1' || req.body.shuffle_options === 'on',
       max_attempts: req.body.max_attempts,
@@ -367,6 +375,27 @@ async function postDeleteSubmission(req, res) {
   return res.redirect(`/exams/${examId}/results`);
 }
 
+async function postRegrantAttempt(req, res) {
+  const examId = String(req.params.id || '').trim();
+  const subId = String(req.params.submissionId || '').trim();
+  try {
+    const info = await examService.regrantStudentAttempt(examId, subId);
+    req.flash(
+      'success',
+      `Đã cấp thêm 1 lượt làm bài cho "${info.studentName}" (${info.className}). Bài nộp cũ vẫn được giữ nguyên làm bằng chứng.`
+    );
+  } catch (err) {
+    req.flash('error', err.message || 'Không thể cấp lại lượt làm bài.');
+  }
+  return res.redirect(`/exams/${examId}/results`);
+}
+
+function getAntiCheatDemo(req, res) {
+  return res.render('exams/anti-cheat-demo', {
+    title: 'Thử nghiệm chống chụp đề bằng điện thoại'
+  });
+}
+
 async function getExportResultsCsv(req, res) {
   const examId = String(req.params.id || '').trim();
   try {
@@ -446,12 +475,16 @@ async function postCheckAttempt(req, res) {
   }
 
   try {
-    await examService.validateStudentAccess(examDoc, {
+    const started = await examService.startActiveAttempt(examDoc, {
       studentName: req.body.student_name,
       className: req.body.class_name,
       examPassword: req.body.exam_password
     });
-    return res.json({ ok: true, startedAt: new Date().toISOString() });
+    return res.json({
+      ok: true,
+      startedAt: started.startedAt,
+      attemptToken: started.attemptToken
+    });
   } catch (err) {
     const status = err.code === 'ALREADY_SUBMITTED' ? 200 : err.code === 'EXAM_CLOSED' ? 403 : 400;
     return res.status(status).json({
@@ -462,6 +495,22 @@ async function postCheckAttempt(req, res) {
         : null,
       message: err.message
     });
+  }
+}
+
+async function postExamHeartbeat(req, res) {
+  const token = String(req.params.token || '').trim();
+  try {
+    const data = await examService.recordAttemptHeartbeat(token, {
+      attemptToken: req.body.attempt_token,
+      awaySeconds: req.body.away_seconds,
+      tabSwitches: req.body.tab_switches,
+      awayEvents: req.body.away_events,
+      draftAnswers: req.body.draft_answers
+    });
+    return res.json(data);
+  } catch (err) {
+    return res.status(400).json({ ok: false, message: err.message || 'Heartbeat error' });
   }
 }
 
@@ -483,7 +532,11 @@ async function postSubmitPublicExam(req, res) {
       examPassword: req.body.exam_password,
       answers: answersObj,
       startedAt: req.body.started_at,
-      tabSwitches: req.body.tab_switches
+      tabSwitches: req.body.tab_switches,
+      attemptToken: req.body.attempt_token,
+      awaySeconds: req.body.away_seconds,
+      awayEvents: req.body.away_events,
+      autoSubmittedReason: req.body.auto_submitted_reason
     });
 
     const resultUrl = `/t/${token}/result/${submission.id}`;
@@ -574,9 +627,12 @@ module.exports = {
   getExamResults,
   getSubmissionDetail,
   postDeleteSubmission,
+  postRegrantAttempt,
+  getAntiCheatDemo,
   getExportResultsCsv,
   getPublicExamPage,
   postCheckAttempt,
+  postExamHeartbeat,
   postSubmitPublicExam,
   getPublicResultPage
 };

@@ -88,8 +88,15 @@ const publicExamLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false
 });
+const publicHeartbeatLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 400,
+  standardHeaders: true,
+  legacyHeaders: false
+});
 app.get('/t/:token', asyncHandler(examController.getPublicExamPage));
 app.post('/t/:token/check', publicExamLimiter, asyncHandler(examController.postCheckAttempt));
+app.post('/t/:token/heartbeat', publicHeartbeatLimiter, asyncHandler(examController.postExamHeartbeat));
 app.post('/t/:token/submit', publicExamLimiter, asyncHandler(examController.postSubmitPublicExam));
 app.get('/t/:token/result/:submissionId', asyncHandler(examController.getPublicResultPage));
 

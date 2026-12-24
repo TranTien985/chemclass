@@ -1,7 +1,17 @@
 const crypto = require('node:crypto');
 const db = require('../config/db');
-const { Exam, ExamSubmission } = db.models;
+const { Exam, ExamSubmission, ExamActiveAttempt } = db.models;
 const { BusinessError } = require('./scheduleService');
+
+function sanitizeAwayEvents(rawEvents) {
+  if (!Array.isArray(rawEvents)) return [];
+  return rawEvents.slice(0, 50).map((ev) => ({
+    left_at: ev?.left_at ? new Date(ev.left_at) : null,
+    returned_at: ev?.returned_at ? new Date(ev.returned_at) : null,
+    duration_sec: Math.max(0, Math.round((Number(ev?.duration_sec) || 0) * 10) / 10),
+    reason: String(ev?.reason || '').slice(0, 60)
+  }));
+}
 
 function generateExamToken() {
   return crypto.randomBytes(8).toString('hex');
@@ -279,6 +289,8 @@ function gradeExamSubmission(exam, rawAnswers = {}) {
  * Tạo bản đề an toàn cho học sinh làm bài (TUYỆT ĐỐI không gửi đáp án đúng / giải thích xuống client)
  */
 function sanitizeExamForStudent(exam) {
+  const isExamMode = exam.mode === 'exam';
+  const antiCheatActive = isExamMode && exam.anti_cheat !== false;
   return {
     id: String(exam._id || exam.id),
     title: exam.title,
@@ -291,7 +303,19 @@ function sanitizeExamForStudent(exam) {
     share_token: exam.share_token,
     requires_password: Boolean(exam.exam_password && exam.exam_password.trim()),
     allowed_class: exam.access_type === 'class' ? exam.allowed_class || '' : '',
-    anti_cheat: exam.anti_cheat !== false,
+    anti_cheat: antiCheatActive,
+    max_away_seconds: Math.max(1, Math.min(300, Number(exam.max_away_seconds) || 5)),
+    require_fullscreen: antiCheatActive ? exam.require_fullscreen !== false : false,
+    desktop_only: antiCheatActive ? exam.desktop_only !== false : false,
+    one_question_at_a_time: antiCheatActive ? exam.one_question_at_a_time !== false : false,
+    anti_capture_mode: antiCheatActive
+      ? ['off', 'watermark', 'temporal_noise'].includes(exam.anti_capture_mode)
+        ? exam.anti_capture_mode
+        : 'temporal_noise'
+      : 'off',
+    noise_strength: [1, 2, 3].includes(Number(exam.noise_strength))
+      ? Number(exam.noise_strength)
+      : 2,
     pre_exam_notice: exam.pre_exam_notice || '',
     shuffle_questions: Boolean(exam.shuffle_questions),
     shuffle_options: Boolean(exam.shuffle_options),
@@ -507,6 +531,25 @@ async function updateExamOnlineConfig(examId, cfg) {
   existing.allowed_class = String(cfg.allowed_class || '').trim();
   existing.exam_password = String(cfg.exam_password || '').trim();
   existing.anti_cheat = Boolean(cfg.anti_cheat);
+  if (cfg.max_away_seconds !== undefined) {
+    existing.max_away_seconds = Math.max(1, Math.min(300, Number(cfg.max_away_seconds) || 5));
+  }
+  if (cfg.require_fullscreen !== undefined) {
+    existing.require_fullscreen = Boolean(cfg.require_fullscreen);
+  }
+  if (cfg.desktop_only !== undefined) {
+    existing.desktop_only = Boolean(cfg.desktop_only);
+  }
+  if (cfg.one_question_at_a_time !== undefined) {
+    existing.one_question_at_a_time = Boolean(cfg.one_question_at_a_time);
+  }
+  if (['off', 'watermark', 'temporal_noise'].includes(cfg.anti_capture_mode)) {
+    existing.anti_capture_mode = cfg.anti_capture_mode;
+  }
+  if (cfg.noise_strength !== undefined) {
+    const ns = Number(cfg.noise_strength);
+    existing.noise_strength = [1, 2, 3].includes(ns) ? ns : 2;
+  }
   existing.shuffle_questions = Boolean(cfg.shuffle_questions);
   existing.shuffle_options = Boolean(cfg.shuffle_options);
   existing.max_attempts =
@@ -540,6 +583,7 @@ async function deleteExam(examId) {
   }
   await Promise.all([
     ExamSubmission.deleteMany({ exam_id: examId }),
+    ExamActiveAttempt.deleteMany({ exam_id: examId }),
     Exam.deleteOne({ _id: examId })
   ]);
 }
@@ -595,8 +639,12 @@ async function validateStudentAccess(exam, { studentName, className, examPasswor
   }
 
   const studentKey = normalizeStudentKey(cleanName, cleanClass);
-  const maxAllowed =
+  const baseMax =
     exam.mode === 'exam' ? Math.max(1, Number(exam.max_attempts) || 1) : Number(exam.max_attempts) || 0;
+  const extraAllowed = (exam.extra_attempts || [])
+    .filter((x) => x.student_key === studentKey)
+    .reduce((sum, x) => sum + Math.max(0, Number(x.extra) || 0), 0);
+  const maxAllowed = baseMax > 0 ? baseMax + extraAllowed : 0;
 
   if (maxAllowed > 0) {
     const attemptCount = await ExamSubmission.countDocuments({
@@ -621,6 +669,125 @@ async function validateStudentAccess(exam, { studentName, className, examPasswor
   return { cleanName, cleanClass, studentKey };
 }
 
+async function startActiveAttempt(exam, { studentName, className, examPassword = '' }) {
+  const { cleanName, cleanClass, studentKey } = await validateStudentAccess(exam, {
+    studentName,
+    className,
+    examPassword
+  });
+
+  const now = new Date();
+  const attemptToken = crypto.randomBytes(12).toString('hex');
+  await ExamActiveAttempt.create({
+    exam_id: exam._id,
+    attempt_token: attemptToken,
+    student_name: cleanName,
+    class_name: cleanClass,
+    student_key: studentKey,
+    started_at: now,
+    last_heartbeat_at: now,
+    away_seconds: 0,
+    tab_switches: 0,
+    away_events: [],
+    draft_answers: {},
+    status: 'in_progress'
+  });
+
+  return { cleanName, cleanClass, studentKey, attemptToken, startedAt: now.toISOString() };
+}
+
+async function recordAttemptHeartbeat(
+  shareToken,
+  { attemptToken, awaySeconds = 0, tabSwitches = 0, awayEvents = [], draftAnswers = null }
+) {
+  const token = String(shareToken || '').trim();
+  const aToken = String(attemptToken || '').trim();
+  if (!token || !aToken) {
+    throw new BusinessError('Thiếu mã phiên làm bài.', 'INVALID_ATTEMPT');
+  }
+
+  const exam = await Exam.findOne({ share_token: token })
+    .select('_id mode anti_cheat max_away_seconds')
+    .lean();
+  if (!exam) {
+    throw new BusinessError('Không tìm thấy đề thi.', 'EXAM_NOT_FOUND');
+  }
+
+  const attempt = await ExamActiveAttempt.findOne({
+    exam_id: exam._id,
+    attempt_token: aToken,
+    status: 'in_progress'
+  });
+  if (!attempt) {
+    return { ok: false, alreadySubmitted: true, shouldAutoSubmit: false };
+  }
+
+  const now = new Date();
+  const gapSec = Math.max(0, (now.getTime() - new Date(attempt.last_heartbeat_at || now).getTime()) / 1000);
+  const reportedAway = Math.max(0, Number(awaySeconds) || 0);
+  const reportedSwitches = Math.max(0, Number(tabSwitches) || 0);
+
+  // Server tự cộng thêm nếu mất nhịp heartbeat quá 8s (chống tắt JS / đóng tab lách đếm giây)
+  const missedHeartbeatPenalty = gapSec > 8 ? gapSec - 4 : 0;
+  const serverEstimatedAway = (Number(attempt.away_seconds) || 0) + missedHeartbeatPenalty;
+  const nextAway = Math.round(Math.max(Number(attempt.away_seconds) || 0, reportedAway, serverEstimatedAway) * 10) / 10;
+  const nextSwitches = Math.max(Number(attempt.tab_switches) || 0, reportedSwitches);
+
+  attempt.last_heartbeat_at = now;
+  attempt.away_seconds = nextAway;
+  attempt.tab_switches = nextSwitches;
+
+  const cleanEvents = sanitizeAwayEvents(awayEvents);
+  if (cleanEvents.length > (attempt.away_events || []).length) {
+    attempt.away_events = cleanEvents;
+  }
+  if (draftAnswers && typeof draftAnswers === 'object') {
+    attempt.draft_answers = draftAnswers;
+  }
+  await attempt.save();
+
+  const maxAwaySeconds = Math.max(1, Math.min(300, Number(exam.max_away_seconds) || 5));
+  const shouldAutoSubmit =
+    exam.mode === 'exam' && exam.anti_cheat !== false && nextAway > maxAwaySeconds;
+
+  return {
+    ok: true,
+    awaySeconds: nextAway,
+    maxAwaySeconds,
+    shouldAutoSubmit
+  };
+}
+
+async function regrantStudentAttempt(examId, submissionId) {
+  if (!db.isValidId(examId) || !db.isValidId(submissionId)) {
+    throw new BusinessError('Không tìm thấy bài làm cần cấp lại lượt.', 'SUBMISSION_NOT_FOUND');
+  }
+  const [exam, sub] = await Promise.all([
+    Exam.findById(examId),
+    ExamSubmission.findOne({ _id: submissionId, exam_id: examId }).lean()
+  ]);
+  if (!exam || !sub) {
+    throw new BusinessError('Không tìm thấy đề thi hoặc bài làm.', 'SUBMISSION_NOT_FOUND');
+  }
+
+  const key = sub.student_key || normalizeStudentKey(sub.student_name, sub.class_name);
+  const list = Array.isArray(exam.extra_attempts) ? exam.extra_attempts : [];
+  const existingEntry = list.find((item) => item.student_key === key);
+  if (existingEntry) {
+    existingEntry.extra = (Number(existingEntry.extra) || 0) + 1;
+  } else {
+    list.push({ student_key: key, extra: 1 });
+  }
+  exam.extra_attempts = list;
+  await exam.save();
+
+  return {
+    studentName: sub.student_name,
+    className: sub.class_name,
+    extraTotal: existingEntry ? existingEntry.extra : 1
+  };
+}
+
 async function submitStudentExam({
   shareToken,
   studentName,
@@ -628,7 +795,11 @@ async function submitStudentExam({
   examPassword = '',
   answers = {},
   startedAt = null,
-  tabSwitches = 0
+  tabSwitches = 0,
+  attemptToken = '',
+  awaySeconds = 0,
+  awayEvents = [],
+  autoSubmittedReason = ''
 }) {
   const token = String(shareToken || '').trim();
   const exam = await Exam.findOne({ share_token: token }).lean();
@@ -642,13 +813,52 @@ async function submitStudentExam({
     examPassword
   });
 
-  const graded = gradeExamSubmission(exam, answers);
+  let activeAttempt = null;
+  if (attemptToken) {
+    activeAttempt = await ExamActiveAttempt.findOne({
+      exam_id: exam._id,
+      attempt_token: String(attemptToken).trim(),
+      status: 'in_progress'
+    });
+  }
+
+  const effectiveAnswers =
+    answers && Object.keys(answers).length > 0
+      ? answers
+      : activeAttempt?.draft_answers || {};
+
+  const graded = gradeExamSubmission(exam, effectiveAnswers);
   const now = new Date();
-  const startDt = startedAt ? new Date(startedAt) : null;
+  const startDt = activeAttempt?.started_at
+    ? new Date(activeAttempt.started_at)
+    : startedAt
+      ? new Date(startedAt)
+      : null;
   const durationSeconds =
     startDt && !Number.isNaN(startDt.getTime())
       ? Math.max(1, Math.min(24 * 3600, Math.round((now.getTime() - startDt.getTime()) / 1000)))
       : 0;
+
+  const finalAwaySeconds =
+    Math.round(
+      Math.max(Number(awaySeconds) || 0, Number(activeAttempt?.away_seconds) || 0) * 10
+    ) / 10;
+  const finalTabSwitches = Math.max(
+    0,
+    Number(tabSwitches) || 0,
+    Number(activeAttempt?.tab_switches) || 0
+  );
+  const clientEvents = sanitizeAwayEvents(awayEvents);
+  const finalAwayEvents =
+    clientEvents.length >= (activeAttempt?.away_events || []).length
+      ? clientEvents
+      : activeAttempt?.away_events || [];
+
+  const maxAway = Math.max(1, Math.min(300, Number(exam.max_away_seconds) || 5));
+  let finalAutoReason = String(autoSubmittedReason || '').trim();
+  if (!finalAutoReason && exam.mode === 'exam' && exam.anti_cheat !== false && finalAwaySeconds > maxAway) {
+    finalAutoReason = 'away_timeout';
+  }
 
   const created = await ExamSubmission.create({
     exam_id: exam._id,
@@ -658,7 +868,11 @@ async function submitStudentExam({
     started_at: startDt && !Number.isNaN(startDt.getTime()) ? startDt : now,
     submitted_at: now,
     duration_seconds: durationSeconds,
-    tab_switches: Math.max(0, Number(tabSwitches) || 0),
+    tab_switches: finalTabSwitches,
+    away_seconds: finalAwaySeconds,
+    away_events: finalAwayEvents,
+    auto_submitted_reason: finalAutoReason,
+    is_auto_submitted: Boolean(finalAutoReason),
     score: graded.score,
     max_score: graded.max_score,
     part_scores: graded.part_scores,
@@ -666,6 +880,14 @@ async function submitStudentExam({
     total_questions: graded.total_questions,
     answers: graded.answers
   });
+
+  if (activeAttempt) {
+    activeAttempt.status = 'submitted';
+    activeAttempt.submission_id = created._id;
+    activeAttempt.away_seconds = finalAwaySeconds;
+    activeAttempt.tab_switches = finalTabSwitches;
+    await activeAttempt.save();
+  }
 
   const obj = created.toObject();
   return { ...obj, id: String(obj._id) };
@@ -814,6 +1036,9 @@ module.exports = {
   findExamByPin,
   findExistingAttemptForExam,
   validateStudentAccess,
+  startActiveAttempt,
+  recordAttemptHeartbeat,
+  regrantStudentAttempt,
   submitStudentExam,
   getExamResultsOverview,
   formatDurationMMSS,

@@ -1,0 +1,183 @@
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <a href="/exams" class="text-decoration-none text-muted small">
+      <i class="bi bi-arrow-left me-1"></i> Quay lại Danh sách Đề thi
+    </a>
+    <h2 class="h5 fw-bold mt-1 mb-0">
+      <i class="bi bi-shield-shaded text-primary me-2"></i>Thử nghiệm Chống chụp đề bằng điện thoại (Giai đoạn 0)
+    </h2>
+  </div>
+</div>
+
+<div class="alert alert-info small shadow-sm mb-3">
+  <i class="bi bi-phone-vibrate me-1"></i>
+  <strong>Cách kiểm thử:</strong> Hãy mở trang này trên <strong>máy tính</strong>, sau đó cầm <strong>điện thoại thật</strong> giơ lên chụp vào khung câu hỏi bên dưới (thử ở cả 3 mức <strong>Nhẹ / Vừa / Mạnh</strong> và so sánh với chế độ <strong>Tắt</strong>). Mắt thường sẽ đọc được câu hỏi, còn ảnh chụp 1 khoảnh khắc trên điện thoại (hoặc PrintScreen) sẽ bị nhiễu hạt mạnh khiến AI/OCR rất khó đọc.
+</div>
+
+<div class="row g-3">
+  <!-- Bộ điều khiển thử nghiệm -->
+  <div class="col-lg-4">
+    <div class="card-clean p-3">
+      <h3 class="h6 fw-bold mb-3">Tuỳ chỉnh hiển thị trực tiếp</h3>
+
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Chế độ bảo vệ</label>
+        <select id="demo-mode-select" class="form-select form-select-sm">
+          <option value="temporal_noise" selected>Nhiễu thời gian + Watermark (Chống chụp ĐT)</option>
+          <option value="watermark">Chỉ Watermark trên Canvas (Êm mắt, chặn copy)</option>
+          <option value="off">Tắt bảo vệ (Để so sánh)</option>
+        </select>
+      </div>
+
+      <div class="mb-3" id="demo-strength-wrap">
+        <label class="form-label small fw-semibold">Độ mạnh nhiễu thời gian</label>
+        <div class="btn-group w-100 btn-group-sm" role="group">
+          <button type="button" class="btn btn-outline-primary demo-strength-btn" data-strength="1">1 · Nhẹ</button>
+          <button type="button" class="btn btn-primary demo-strength-btn" data-strength="2">2 · Vừa</button>
+          <button type="button" class="btn btn-outline-primary demo-strength-btn" data-strength="3">3 · Mạnh</button>
+        </div>
+        <div class="form-text small">Mức 2 cân bằng tốt nhất giữa độ êm mắt và khả năng làm nhiễu ảnh chụp điện thoại.</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Chữ Watermark (tên học sinh)</label>
+        <input type="text" id="demo-watermark-input" class="form-control form-control-sm" value="Nguyễn Minh Anh · 12A1 · 21:00">
+      </div>
+
+      <div class="alert alert-warning py-2 px-3 small mb-0">
+        <i class="bi bi-exclamation-triangle me-1"></i>
+        Lưu ý: Màn hình có thể hơi nhấp nháy nhẹ ở chế độ Nhiễu thời gian. Bạn có thể chọn mức <strong>Nhẹ</strong> hoặc <strong>Chỉ Watermark</strong> cho từng đề trong mục <em>Cấu hình Online</em>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Khung câu hỏi mẫu vẽ trên Canvas -->
+  <div class="col-lg-8">
+    <div class="card-clean p-4">
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="badge bg-dark">Câu 1 · Trắc nghiệm Hoá học</span>
+        <span class="small text-muted">Không thể bôi đen / copy / đọc DOM</span>
+      </div>
+
+      <div class="border rounded-3 overflow-hidden mb-3" style="user-select: none; -webkit-user-select: none;">
+        <canvas id="demo-question-canvas"></canvas>
+      </div>
+
+      <div class="row g-2">
+        <div class="col-md-6">
+          <div class="border rounded-3 overflow-hidden">
+            <canvas id="demo-opt-0"></canvas>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded-3 overflow-hidden">
+            <canvas id="demo-opt-1"></canvas>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded-3 overflow-hidden">
+            <canvas id="demo-opt-2"></canvas>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="border rounded-3 overflow-hidden">
+            <canvas id="demo-opt-3"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/js/anti-cheat-canvas.js"></script>
+<script>
+  (function () {
+    document.addEventListener('DOMContentLoaded', function () {
+      if (!window.ChemAntiCheatCanvas) return;
+
+      const sampleQuestion =
+        'Cho 11,2 gam bột sắt ($\ce{Fe}$) tác dụng hoàn toàn với dung dịch $\ce{H2SO4}$ loãng dư, thu được V lít khí $\ce{H2}$ (ở điều kiện chuẩn 25°C, 1 bar) và dung dịch chứa muối $\ce{FeSO4}$. Giá trị của V là bao nhiêu?';
+      const sampleOptions = [
+        'A. 2,479 lít khí $\ce{H2}$.',
+        'B. 4,958 lít khí $\ce{H2}$.',
+        'C. 7,437 lít khí $\ce{H2}$.',
+        'D. 9,916 lít khí $\ce{H2}$.'
+      ];
+
+      let currentMode = 'temporal_noise';
+      let currentStrength = 2;
+      const modeSel = document.getElementById('demo-mode-select');
+      const strengthWrap = document.getElementById('demo-strength-wrap');
+      const wmInput = document.getElementById('demo-watermark-input');
+
+      const controllers = [];
+      controllers.push(
+        window.ChemAntiCheatCanvas.createProtectedCanvas(
+          document.getElementById('demo-question-canvas'),
+          {
+            text: sampleQuestion,
+            watermarkText: wmInput.value,
+            mode: currentMode,
+            strength: currentStrength,
+            fontSize: 17,
+            lineHeight: 28,
+            minHeight: 110
+          }
+        )
+      );
+
+      sampleOptions.forEach(function (optText, idx) {
+        controllers.push(
+          window.ChemAntiCheatCanvas.createProtectedCanvas(
+            document.getElementById('demo-opt-' + idx),
+            {
+              text: optText,
+              watermarkText: wmInput.value,
+              mode: currentMode,
+              strength: currentStrength,
+              fontSize: 15,
+              lineHeight: 24,
+              paddingX: 12,
+              paddingY: 12,
+              minHeight: 52
+            }
+          )
+        );
+      });
+
+      function refreshAll() {
+        strengthWrap.classList.toggle('d-none', currentMode !== 'temporal_noise');
+        controllers.forEach(function (ctrl) {
+          ctrl.update({
+            mode: currentMode,
+            strength: currentStrength,
+            watermarkText: wmInput.value.trim()
+          });
+        });
+      }
+
+      modeSel.addEventListener('change', function () {
+        currentMode = modeSel.value;
+        refreshAll();
+      });
+
+      wmInput.addEventListener('input', refreshAll);
+
+      document.querySelectorAll('.demo-strength-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          currentStrength = Number(btn.dataset.strength || 2);
+          document.querySelectorAll('.demo-strength-btn').forEach(function (b) {
+            const active = b === btn;
+            b.classList.toggle('btn-primary', active);
+            b.classList.toggle('btn-outline-primary', !active);
+          });
+          refreshAll();
+        });
+      });
+
+      window.addEventListener('beforeunload', function () {
+        controllers.forEach(function (c) { c.destroy(); });
+      });
+    });
+  })();
+</script>

@@ -247,7 +247,26 @@ const examSchema = new Schema(
     shuffle_questions: { type: Boolean, default: false },
     shuffle_options: { type: Boolean, default: false },
     anti_cheat: { type: Boolean, default: true },
+    max_away_seconds: { type: Number, default: 5, min: 1, max: 300 },
+    require_fullscreen: { type: Boolean, default: true },
+    desktop_only: { type: Boolean, default: true },
+    one_question_at_a_time: { type: Boolean, default: true },
+    anti_capture_mode: {
+      type: String,
+      enum: ['off', 'watermark', 'temporal_noise'],
+      default: 'temporal_noise'
+    },
+    noise_strength: { type: Number, default: 2, min: 1, max: 3 },
     max_attempts: { type: Number, default: 1, min: 0 },
+    extra_attempts: {
+      type: [
+        {
+          student_key: { type: String, required: true },
+          extra: { type: Number, default: 1, min: 0 }
+        }
+      ],
+      default: []
+    },
     score_display: {
       type: String,
       enum: ['none', 'after_submit', 'after_close'],
@@ -298,6 +317,20 @@ const examSubmissionSchema = new Schema(
     submitted_at: { type: Date, default: Date.now },
     duration_seconds: { type: Number, default: 0 },
     tab_switches: { type: Number, default: 0 },
+    away_seconds: { type: Number, default: 0 },
+    away_events: {
+      type: [
+        {
+          left_at: { type: Date, default: null },
+          returned_at: { type: Date, default: null },
+          duration_sec: { type: Number, default: 0 },
+          reason: { type: String, default: '' }
+        }
+      ],
+      default: []
+    },
+    auto_submitted_reason: { type: String, default: '' },
+    is_auto_submitted: { type: Boolean, default: false },
     score: { type: Number, default: 0 },
     max_score: { type: Number, default: 0 },
     part_scores: {
@@ -314,6 +347,36 @@ const examSubmissionSchema = new Schema(
 examSubmissionSchema.index({ exam_id: 1, submitted_at: -1 });
 examSubmissionSchema.index({ exam_id: 1, student_key: 1 });
 
+const examActiveAttemptSchema = new Schema(
+  {
+    exam_id: { type: Schema.Types.ObjectId, ref: 'Exam', required: true },
+    attempt_token: { type: String, required: true, unique: true },
+    student_name: { type: String, required: true, trim: true },
+    class_name: { type: String, required: true, trim: true },
+    student_key: { type: String, required: true, index: true },
+    started_at: { type: Date, default: Date.now },
+    last_heartbeat_at: { type: Date, default: Date.now },
+    away_seconds: { type: Number, default: 0 },
+    tab_switches: { type: Number, default: 0 },
+    away_events: {
+      type: [
+        {
+          left_at: { type: Date, default: null },
+          returned_at: { type: Date, default: null },
+          duration_sec: { type: Number, default: 0 },
+          reason: { type: String, default: '' }
+        }
+      ],
+      default: []
+    },
+    draft_answers: { type: Schema.Types.Mixed, default: {} },
+    status: { type: String, enum: ['in_progress', 'submitted'], default: 'in_progress' },
+    submission_id: { type: Schema.Types.ObjectId, ref: 'ExamSubmission', default: null }
+  },
+  timestampOptions
+);
+examActiveAttemptSchema.index({ exam_id: 1, student_key: 1, status: 1 });
+
 const User = mongoose.models.User || mongoose.model('User', userSchema);
 const AppSession = mongoose.models.AppSession || mongoose.model('AppSession', appSessionSchema);
 const Setting = mongoose.models.Setting || mongoose.model('Setting', settingSchema);
@@ -328,6 +391,8 @@ const Question = mongoose.models.Question || mongoose.model('Question', question
 const Exam = mongoose.models.Exam || mongoose.model('Exam', examSchema);
 const ExamSubmission =
   mongoose.models.ExamSubmission || mongoose.model('ExamSubmission', examSubmissionSchema);
+const ExamActiveAttempt =
+  mongoose.models.ExamActiveAttempt || mongoose.model('ExamActiveAttempt', examActiveAttemptSchema);
 
 module.exports = {
   User,
@@ -342,5 +407,6 @@ module.exports = {
   Topic,
   Question,
   Exam,
-  ExamSubmission
+  ExamSubmission,
+  ExamActiveAttempt
 };

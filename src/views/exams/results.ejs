@@ -112,7 +112,7 @@
             <th>Điểm số</th>
             <th>Số câu đúng</th>
             <th>Thời gian làm</th>
-            <th>Rời tab</th>
+            <th>Rời trang / Giám sát</th>
             <th>Giờ nộp</th>
             <th class="text-end">Thao tác</th>
           </tr>
@@ -121,7 +121,14 @@
           <% submissions.forEach((sub, idx) => { %>
             <tr>
               <td class="text-muted small"><%= idx + 1 %></td>
-              <td class="fw-semibold"><%= sub.student_name %></td>
+              <td class="fw-semibold">
+                <%= sub.student_name %>
+                <% if (sub.auto_submitted_reason === 'away_timeout') { %>
+                  <div><span class="badge bg-danger mt-1" style="font-size: 0.68rem;"><i class="bi bi-exclamation-triangle-fill me-1"></i>Tự nộp do rời trang</span></div>
+                <% } else if (sub.auto_submitted_reason === 'time_up') { %>
+                  <div><span class="badge bg-secondary mt-1" style="font-size: 0.68rem;">Tự nộp do hết giờ</span></div>
+                <% } %>
+              </td>
               <td><span class="badge bg-light text-dark border"><%= sub.class_name %></span></td>
               <td>
                 <span class="fw-bold <%= sub.score >= (sub.max_score * 0.5) ? 'text-success' : 'text-danger' %>">
@@ -131,8 +138,10 @@
               <td><%= sub.correct_count %>/<%= sub.total_questions %></td>
               <td class="small text-muted"><%= formatDurationMMSS(sub.duration_seconds) %></td>
               <td>
-                <% if (sub.tab_switches > 0) { %>
-                  <span class="badge bg-warning-subtle text-warning-emphasis border"><%= sub.tab_switches %> lần</span>
+                <% if ((sub.tab_switches || 0) > 0 || (sub.away_seconds || 0) > 0) { %>
+                  <span class="badge <%= (sub.away_seconds || 0) > (exam.max_away_seconds || 5) ? 'bg-danger-subtle text-danger border border-danger-subtle' : 'bg-warning-subtle text-warning-emphasis border' %>">
+                    <%= sub.tab_switches || 0 %> lần · <%= Number(sub.away_seconds || 0).toFixed(1) %>s
+                  </span>
                 <% } else { %>
                   <span class="small text-muted">0</span>
                 <% } %>
@@ -145,11 +154,24 @@
                   <a href="/exams/<%= exam.id %>/submissions/<%= sub.id %>" class="btn btn-sm btn-outline-primary">
                     Chi tiết
                   </a>
+                  <% if (exam.mode === 'exam') { %>
+                    <form
+                      action="/exams/<%= exam.id %>/submissions/<%= sub.id %>/regrant"
+                      method="POST"
+                      class="m-0 d-inline regrant-sub-form"
+                      data-student-name="<%= sub.student_name %>"
+                    >
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+                      <button type="submit" class="btn btn-sm btn-outline-success" title="Cấp thêm 1 lượt làm bài cho học sinh này (giữ nguyên bài nộp cũ làm bằng chứng)">
+                        <i class="bi bi-arrow-clockwise me-1"></i>Cấp lại lượt
+                      </button>
+                    </form>
+                  <% } %>
                   <form
                     action="/exams/<%= exam.id %>/submissions/<%= sub.id %>/delete"
                     method="POST"
-                    class="m-0 d-inline"
-                    onsubmit="return confirm('Xoá bài làm của <%= sub.student_name %>? (Học sinh sẽ có thể làm lại nếu cần)')"
+                    class="m-0 d-inline delete-sub-form"
+                    data-student-name="<%= sub.student_name %>"
                   >
                     <input type="hidden" name="_csrf" value="<%= csrfToken %>">
                     <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá lượt nộp">
@@ -212,6 +234,20 @@
         }
       });
     }
+    document.querySelectorAll('.delete-sub-form').forEach((f) => {
+      f.addEventListener('submit', (e) => {
+        const name = f.dataset.studentName || 'học sinh này';
+        if (!confirm('Xoá bài làm của ' + name + '?')) e.preventDefault();
+      });
+    });
+    document.querySelectorAll('.regrant-sub-form').forEach((f) => {
+      f.addEventListener('submit', (e) => {
+        const name = f.dataset.studentName || 'học sinh này';
+        if (!confirm('Cấp thêm 1 lượt làm bài cho ' + name + '? (Bài cũ vẫn được giữ nguyên làm bằng chứng)')) {
+          e.preventDefault();
+        }
+      });
+    });
     window.addEventListener('load', () => {
       const box = document.getElementById('question-stats-container');
       if (box && typeof window.renderMathInElement === 'function') {

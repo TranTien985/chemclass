@@ -522,3 +522,157 @@ Câu 23. Cho một lượng mạt sắt dư vào 200 ml dung dịch HCl.
   assert.equal(parsed.questions[3].type, 'short_answer');
   assert.equal(parsed.questions[3].correct_answer, '22,4');
 });
+
+test('7. Chống gian lận đề thi: Demo nhiễu thời gian, Heartbeat > 5s tự nộp, không có nút liên hệ GV và GV cấp lại lượt giữ bài cũ', async () => {
+  // 1. Trang Demo Giai đoạn 0 hiển thị tốt
+  const demoRes = await request('GET', '/exams/anti-cheat-demo');
+  assert.equal(demoRes.status, 200);
+  assert.match(demoRes.body, /anti-cheat-canvas\.js/);
+  assert.match(demoRes.body, /demo-question-canvas/);
+
+  // 2. Tạo 1 đề thi độc lập để kiểm thử đầy đủ luồng chống gian lận
+  const newExamPage = await request('GET', '/exams/new');
+  const createRes = await request('POST', '/exams', {
+    _csrf: extractCsrf(newExamPage.body),
+    title: 'Đề thi Chống gian lận 5s',
+    mode: 'exam',
+    duration_minutes: '15',
+    is_open: '1',
+    questions_json: JSON.stringify([
+      {
+        type: 'mcq',
+        content: 'Axit sunfuric có công thức là:',
+        options: ['HCl', 'H2SO4', 'HNO3', 'NaOH'],
+        correct_index: 1,
+        points: 10
+      }
+    ])
+  });
+  assert.equal(createRes.status, 302);
+  const examDoc = await Exam.findOne({ title: 'Đề thi Chống gian lận 5s' }).lean();
+  assert.ok(examDoc);
+  const token = examDoc.share_token;
+
+  const publicPage = await request('GET', `/t/${token}`, null, { role: 'student' });
+  assert.equal(publicPage.status, 200);
+  assert.match(publicPage.body, /desktop-only-block/);
+  assert.match(publicPage.body, /anti-cheat-overlay/);
+  assert.match(publicPage.body, /anti-cheat-canvas\.js/);
+  const studentCsrf = extractCsrf(publicPage.body);
+
+  // 3. Học sinh mới bắt đầu thi -> nhận attemptToken
+  const checkRes = await request(
+    'POST',
+    `/t/${token}/check`,
+    { student_name: 'Phạm Văn B', class_name: '12A2' },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(checkRes.status, 200);
+  const checkData = JSON.parse(checkRes.body);
+  assert.equal(checkData.ok, true);
+  assert.ok(checkData.attemptToken, 'Phải trả về attemptToken cho phiên thi');
+
+  // 4. Heartbeat lần 1: rời trang 3.2s (< 5s -> chưa tự nộp)
+  const hb1 = await request(
+    'POST',
+    `/t/${token}/heartbeat`,
+    {
+      attempt_token: checkData.attemptToken,
+      away_seconds: 3.2,
+      tab_switches: 1,
+      draft_answers: { 0: { selected_index: 1 } }
+    },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(hb1.status, 200);
+  const hb1Data = JSON.parse(hb1.body);
+  assert.equal(hb1Data.ok, true);
+  assert.equal(hb1Data.awaySeconds, 3.2);
+  assert.equal(hb1Data.shouldAutoSubmit, false);
+
+  // 5. Heartbeat lần 2: client cố gửi gian lận away_seconds = 0 -> server vẫn giữ >= 3.2s; khi gửi 5.6s -> shouldAutoSubmit = true
+  const hbCheat = await request(
+    'POST',
+    `/t/${token}/heartbeat`,
+    { attempt_token: checkData.attemptToken, away_seconds: 0, tab_switches: 0 },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(JSON.parse(hbCheat.body).awaySeconds, 3.2);
+
+  const hb2 = await request(
+    'POST',
+    `/t/${token}/heartbeat`,
+    {
+      attempt_token: checkData.attemptToken,
+      away_seconds: 5.6,
+      tab_switches: 2,
+      away_events: [
+        { left_at: new Date(Date.now() - 6000).toISOString(), returned_at: new Date().toISOString(), duration_sec: 5.6, reason: 'Chuyển tab' }
+      ]
+    },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  const hb2Data = JSON.parse(hb2.body);
+  assert.equal(hb2Data.shouldAutoSubmit, true);
+
+  // 6. Tự nộp bài do rời trang -> lưu đầy đủ away_seconds, away_events, auto_submitted_reason
+  const autoSubRes = await request(
+    'POST',
+    `/t/${token}/submit`,
+    {
+      student_name: 'Phạm Văn B',
+      class_name: '12A2',
+      attempt_token: checkData.attemptToken,
+      away_seconds: 5.6,
+      tab_switches: 2,
+      auto_submitted_reason: 'away_timeout',
+      away_events: [
+        { left_at: new Date(Date.now() - 6000).toISOString(), returned_at: new Date().toISOString(), duration_sec: 5.6, reason: 'Chuyển tab' }
+      ],
+      answers: { 0: { selected_index: 1 } }
+    },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(autoSubRes.status, 200);
+  const autoSubPayload = JSON.parse(autoSubRes.body);
+  assert.equal(autoSubPayload.ok, true);
+
+  // 7. Trang kết quả học sinh hiển thị bình thường, KHÔNG có nút liên hệ giáo viên
+  const studentResPage = await request('GET', autoSubPayload.resultUrl, null, { role: 'student' });
+  assert.equal(studentResPage.status, 200);
+  assert.match(studentResPage.body, /Phạm Văn B/);
+  assert.doesNotMatch(studentResPage.body, /Nhắn giáo viên xin làm lại|Liên hệ giáo viên/);
+
+  // 8. Trang kết quả giáo viên hiển thị nhãn "Tự nộp do rời trang" & nút "Cấp lại lượt"
+  const teacherResults = await request('GET', `/exams/${examDoc._id}/results`);
+  assert.equal(teacherResults.status, 200);
+  assert.match(teacherResults.body, /Tự nộp do rời trang/);
+  assert.match(teacherResults.body, /Cấp lại lượt/);
+  const teacherCsrf = extractCsrf(teacherResults.body);
+
+  // Học sinh bị chặn làm lần 2 trước khi giáo viên cấp lại lượt
+  const blockedCheck = await request(
+    'POST',
+    `/t/${token}/check`,
+    { student_name: 'Phạm Văn B', class_name: '12A2' },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(JSON.parse(blockedCheck.body).alreadySubmitted, true);
+
+  // 9. Giáo viên bấm "Cấp lại lượt" -> bài nộp cũ vẫn giữ nguyên làm bằng chứng VÀ học sinh được phép vào làm lại
+  const regrantRes = await request(
+    'POST',
+    `/exams/${examDoc._id}/submissions/${autoSubPayload.submissionId}/regrant`,
+    { _csrf: teacherCsrf }
+  );
+  assert.equal(regrantRes.status, 302);
+  assert.ok(await ExamSubmission.findById(autoSubPayload.submissionId), 'Bài nộp cũ phải được giữ nguyên làm bằng chứng');
+
+  const allowedCheck = await request(
+    'POST',
+    `/t/${token}/check`,
+    { student_name: 'Phạm Văn B', class_name: '12A2' },
+    { role: 'student', json: true, headers: { Accept: 'application/json', 'X-CSRF-Token': studentCsrf } }
+  );
+  assert.equal(JSON.parse(allowedCheck.body).ok, true);
+});

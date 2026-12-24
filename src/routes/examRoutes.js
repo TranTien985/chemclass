@@ -11,6 +11,7 @@ const upload = multer({
 });
 
 router.get('/', asyncHandler(examController.listExams));
+router.get('/anti-cheat-demo', examController.getAntiCheatDemo);
 router.get('/new', asyncHandler(examController.getNewExam));
 router.post('/parse-file', upload.single('exam_file'), asyncHandler(examController.postParseFile));
 router.post('/', asyncHandler(examController.postCreateExam));
@@ -25,6 +26,7 @@ router.post('/:id/delete', asyncHandler(examController.postDeleteExam));
 router.get('/:id/results', asyncHandler(examController.getExamResults));
 router.get('/:id/export', asyncHandler(examController.getExportResultsCsv));
 router.get('/:id/submissions/:submissionId', asyncHandler(examController.getSubmissionDetail));
+router.post('/:id/submissions/:submissionId/regrant', asyncHandler(examController.postRegrantAttempt));
 router.post('/:id/submissions/:submissionId/delete', asyncHandler(examController.postDeleteSubmission));
 
 module.exports = router;
