@@ -15,7 +15,6 @@
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/mhchem.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
-  <script defer src="/js/anti-cheat-canvas.js"></script>
   <style>
     body {
       font-family: 'Be Vietnam Pro', system-ui, -apple-system, sans-serif;
@@ -109,12 +108,6 @@
       filter: blur(18px);
       pointer-events: none;
     }
-    .protected-canvas-wrap {
-      border: 1px solid #e2e8f0;
-      border-radius: 12px;
-      overflow: hidden;
-      background: #f8fafc;
-    }
   </style>
 </head>
 <body>
@@ -195,9 +188,6 @@
                 <li>Bắt buộc làm bài ở chế độ <strong>Toàn màn hình</strong>.</li>
               <% } %>
               <li>Nếu chuyển tab, bấm ra ngoài hoặc thoát toàn màn hình với tổng thời gian cộng dồn quá <strong><%= exam.max_away_seconds %> giây</strong>, hệ thống sẽ <strong>tự động nộp bài ngay lập tức</strong>.</li>
-              <% if (exam.anti_capture_mode === 'temporal_noise') { %>
-                <li>Câu hỏi hiển thị có lớp nhiễu chống chụp màn hình (có thể nhấp nháy nhẹ).</li>
-              <% } %>
             </ul>
           </div>
         <% } %>
@@ -377,7 +367,6 @@
         let orderedQuestions = [];
         let optionOrderMap = {}; // giữ nguyên thứ tự trộn đáp án mỗi câu khi chuyển qua lại
         let currentPos = 0;
-        let activeCanvasControllers = [];
 
         let tabSwitches = 0;
         let accumulatedAwaySec = 0;
@@ -409,19 +398,6 @@
             [copy[i], copy[j]] = [copy[j], copy[i]];
           }
           return copy;
-        }
-
-        function destroyActiveCanvases() {
-          activeCanvasControllers.forEach((c) => {
-            try { c.destroy(); } catch (_) {}
-          });
-          activeCanvasControllers = [];
-        }
-
-        function getWatermarkText() {
-          const now = new Date();
-          const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
-          return `${studentName} · ${className} · ${hhmm}`;
         }
 
         function saveDraft() {
@@ -457,10 +433,6 @@
         function buildQuestionCard(q, displayIdx) {
           const labels = ['A', 'B', 'C', 'D', 'E', 'F'];
           const tfLabels = ['a', 'b', 'c', 'd', 'e', 'f'];
-          const useCanvas =
-            exam.anti_cheat &&
-            (exam.anti_capture_mode === 'temporal_noise' || exam.anti_capture_mode === 'watermark') &&
-            Boolean(window.ChemAntiCheatCanvas);
 
           const card = document.createElement('div');
           card.id = 'q-card-' + q.index;
@@ -473,13 +445,9 @@
                 ? '<span class="badge bg-info-subtle text-info-emphasis">Đúng / Sai</span>'
                 : '<span class="badge bg-success-subtle text-success">Trả lời ngắn</span>';
 
-          const stemHtml = useCanvas
-            ? `<div class="protected-canvas-wrap mb-3"><canvas id="q-canvas-${q.index}"></canvas></div>`
-            : `<div class="fw-semibold mb-2" style="white-space: pre-line; font-size: 1.02rem;">${escapeHtml(q.content)}</div>`;
+          const stemHtml = `<div class="fw-semibold mb-2" style="white-space: pre-line; font-size: 1.02rem;">${escapeHtml(q.content)}</div>`;
 
           let inputHtml = '';
-          let mcqCanvasSpecs = [];
-
           if (q.type === 'mcq') {
             if (!optionOrderMap[q.index]) {
               const indexedOpts = (q.options || []).map((text, origIdx) => ({ text, origIdx }));
@@ -488,39 +456,20 @@
             const finalOpts = optionOrderMap[q.index];
             const currentSel = answers[q.index]?.selected_index;
 
-            inputHtml = '<div class="row g-2 mt-1">' + finalOpts.map((opt, showIdx) => {
-              if (useCanvas) {
-                const cid = `opt-canvas-${q.index}-${showIdx}`;
-                mcqCanvasSpecs.push({ id: cid, text: `${labels[showIdx]}. ${opt.text}` });
-                return `
-                  <div class="col-md-6">
-                    <label class="opt-tile ${currentSel === opt.origIdx ? 'is-selected' : ''}" data-qidx="${q.index}" data-oidx="${opt.origIdx}">
-                      <input type="radio" class="form-check-input mt-2 flex-shrink-0 mcq-radio" name="mcq_${q.index}" value="${opt.origIdx}" ${currentSel === opt.origIdx ? 'checked' : ''}>
-                      <div class="flex-grow-1 overflow-hidden rounded-2"><canvas id="${cid}"></canvas></div>
-                    </label>
-                  </div>`;
-              }
-              return `
-                <div class="col-md-6">
-                  <label class="opt-tile ${currentSel === opt.origIdx ? 'is-selected' : ''}" data-qidx="${q.index}" data-oidx="${opt.origIdx}">
-                    <input type="radio" class="form-check-input mt-1 flex-shrink-0 mcq-radio" name="mcq_${q.index}" value="${opt.origIdx}" ${currentSel === opt.origIdx ? 'checked' : ''}>
-                    <div><strong class="me-1">${labels[showIdx]}.</strong> <span>${escapeHtml(opt.text)}</span></div>
-                  </label>
-                </div>`;
-            }).join('') + '</div>';
+            inputHtml = '<div class="row g-2 mt-1">' + finalOpts.map((opt, showIdx) => `
+              <div class="col-md-6">
+                <label class="opt-tile ${currentSel === opt.origIdx ? 'is-selected' : ''}" data-qidx="${q.index}" data-oidx="${opt.origIdx}">
+                  <input type="radio" class="form-check-input mt-1 flex-shrink-0 mcq-radio" name="mcq_${q.index}" value="${opt.origIdx}" ${currentSel === opt.origIdx ? 'checked' : ''}>
+                  <div><strong class="me-1">${labels[showIdx]}.</strong> <span>${escapeHtml(opt.text)}</span></div>
+                </label>
+              </div>`).join('') + '</div>';
           } else if (q.type === 'true_false') {
             const curTf = Array.isArray(answers[q.index]?.tf_answers) ? answers[q.index].tf_answers : [];
             inputHtml = '<div class="d-flex flex-column gap-2 mt-2">' + (q.statements || []).map((st, sIdx) => {
               const val = curTf[st.index];
-              const cid = `tf-canvas-${q.index}-${sIdx}`;
-              if (useCanvas) {
-                mcqCanvasSpecs.push({ id: cid, text: `${tfLabels[sIdx]}) ${st.text}` });
-              }
               return `
                 <div class="border rounded-3 p-2 px-3 bg-light d-flex flex-wrap align-items-center justify-content-between gap-2">
-                  <div class="flex-grow-1">
-                    ${useCanvas ? `<canvas id="${cid}"></canvas>` : `<strong>${tfLabels[sIdx]})</strong> ${escapeHtml(st.text)}`}
-                  </div>
+                  <div class="flex-grow-1"><strong>${tfLabels[sIdx]})</strong> ${escapeHtml(st.text)}</div>
                   <div class="btn-group btn-group-sm flex-shrink-0" role="group">
                     <input type="radio" class="btn-check tf-radio" name="tf_${q.index}_${st.index}" id="tf_${q.index}_${st.index}_t" data-qidx="${q.index}" data-sidx="${st.index}" value="true" ${val === true ? 'checked' : ''}>
                     <label class="btn btn-outline-success" for="tf_${q.index}_${st.index}_t">Đúng</label>
@@ -549,7 +498,7 @@
             ${inputHtml}
           `;
 
-          return { card, useCanvas, mcqCanvasSpecs };
+          return card;
         }
 
         function bindQuestionEvents(container) {
@@ -590,64 +539,20 @@
         }
 
         function renderQuestionsView() {
-          destroyActiveCanvases();
           questionsContainer.innerHTML = '';
 
           const toRender = exam.one_question_at_a_time
             ? [{ q: orderedQuestions[currentPos], displayIdx: currentPos }]
             : orderedQuestions.map((q, idx) => ({ q, displayIdx: idx }));
 
-          const wmText = getWatermarkText();
-          const canvasInitQueue = [];
-
           toRender.forEach(({ q, displayIdx }) => {
             if (!q) return;
-            const { card, useCanvas, mcqCanvasSpecs } = buildQuestionCard(q, displayIdx);
-            questionsContainer.appendChild(card);
-
-            if (useCanvas) {
-              canvasInitQueue.push({
-                id: 'q-canvas-' + q.index,
-                text: q.content,
-                fontSize: 17,
-                lineHeight: 28,
-                minHeight: 92
-              });
-              mcqCanvasSpecs.forEach((spec) => {
-                canvasInitQueue.push({
-                  id: spec.id,
-                  text: spec.text,
-                  fontSize: 15,
-                  lineHeight: 23,
-                  paddingX: 10,
-                  paddingY: 9,
-                  minHeight: 46
-                });
-              });
-            }
+            questionsContainer.appendChild(buildQuestionCard(q, displayIdx));
           });
 
           bindQuestionEvents(questionsContainer);
 
-          // Khởi tạo Canvas chống chụp sau khi DOM đã gắn
-          canvasInitQueue.forEach((item) => {
-            const cEl = document.getElementById(item.id);
-            if (!cEl) return;
-            const ctrl = window.ChemAntiCheatCanvas.createProtectedCanvas(cEl, {
-              text: item.text,
-              watermarkText: wmText,
-              mode: exam.anti_capture_mode,
-              strength: exam.noise_strength || 2,
-              fontSize: item.fontSize,
-              lineHeight: item.lineHeight,
-              paddingX: item.paddingX || 16,
-              paddingY: item.paddingY || 14,
-              minHeight: item.minHeight || 64
-            });
-            activeCanvasControllers.push(ctrl);
-          });
-
-          if (canvasInitQueue.length === 0 && typeof window.renderMathInElement === 'function') {
+          if (typeof window.renderMathInElement === 'function') {
             window.renderMathInElement(questionsContainer, {
               delimiters: [
                 { left: '$$', right: '$$', display: true },
@@ -934,7 +839,6 @@
           if (timerInterval) clearInterval(timerInterval);
           if (heartbeatInterval) clearInterval(heartbeatInterval);
           if (awayTicker) clearInterval(awayTicker);
-          destroyActiveCanvases();
 
           submitBtnTop.disabled = true;
           submitBtnBottom.disabled = true;

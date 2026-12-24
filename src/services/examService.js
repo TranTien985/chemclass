@@ -308,14 +308,6 @@ function sanitizeExamForStudent(exam) {
     require_fullscreen: antiCheatActive ? exam.require_fullscreen !== false : false,
     desktop_only: antiCheatActive ? exam.desktop_only !== false : false,
     one_question_at_a_time: antiCheatActive ? exam.one_question_at_a_time !== false : false,
-    anti_capture_mode: antiCheatActive
-      ? ['off', 'watermark', 'temporal_noise'].includes(exam.anti_capture_mode)
-        ? exam.anti_capture_mode
-        : 'temporal_noise'
-      : 'off',
-    noise_strength: [1, 2, 3].includes(Number(exam.noise_strength))
-      ? Number(exam.noise_strength)
-      : 2,
     pre_exam_notice: exam.pre_exam_notice || '',
     shuffle_questions: Boolean(exam.shuffle_questions),
     shuffle_options: Boolean(exam.shuffle_options),

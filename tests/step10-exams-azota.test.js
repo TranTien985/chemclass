@@ -523,14 +523,8 @@ Câu 23. Cho một lượng mạt sắt dư vào 200 ml dung dịch HCl.
   assert.equal(parsed.questions[3].correct_answer, '22,4');
 });
 
-test('7. Chống gian lận đề thi: Demo nhiễu thời gian, Heartbeat > 5s tự nộp, không có nút liên hệ GV và GV cấp lại lượt giữ bài cũ', async () => {
-  // 1. Trang Demo Giai đoạn 0 hiển thị tốt
-  const demoRes = await request('GET', '/exams/anti-cheat-demo');
-  assert.equal(demoRes.status, 200);
-  assert.match(demoRes.body, /anti-cheat-canvas\.js/);
-  assert.match(demoRes.body, /demo-question-canvas/);
-
-  // 2. Tạo 1 đề thi độc lập để kiểm thử đầy đủ luồng chống gian lận
+test('7. Chống chuyển tab đề thi: hiển thị chữ rõ nét không nhiễu, Heartbeat > 5s tự nộp, không có nút liên hệ GV và GV cấp lại lượt giữ bài cũ', async () => {
+  // 1. Tạo 1 đề thi độc lập để kiểm thử đầy đủ luồng chống chuyển tab
   const newExamPage = await request('GET', '/exams/new');
   const createRes = await request('POST', '/exams', {
     _csrf: extractCsrf(newExamPage.body),
@@ -557,7 +551,7 @@ test('7. Chống gian lận đề thi: Demo nhiễu thời gian, Heartbeat > 5s 
   assert.equal(publicPage.status, 200);
   assert.match(publicPage.body, /desktop-only-block/);
   assert.match(publicPage.body, /anti-cheat-overlay/);
-  assert.match(publicPage.body, /anti-cheat-canvas\.js/);
+  assert.doesNotMatch(publicPage.body, /anti-cheat-canvas\.js/);
   const studentCsrf = extractCsrf(publicPage.body);
 
   // 3. Học sinh mới bắt đầu thi -> nhận attemptToken

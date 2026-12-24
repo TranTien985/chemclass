@@ -11,7 +11,6 @@ const upload = multer({
 });
 
 router.get('/', asyncHandler(examController.listExams));
-router.get('/anti-cheat-demo', examController.getAntiCheatDemo);
 router.get('/new', asyncHandler(examController.getNewExam));
 router.post('/parse-file', upload.single('exam_file'), asyncHandler(examController.postParseFile));
 router.post('/', asyncHandler(examController.postCreateExam));

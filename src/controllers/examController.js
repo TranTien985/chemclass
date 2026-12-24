@@ -390,12 +390,6 @@ async function postRegrantAttempt(req, res) {
   return res.redirect(`/exams/${examId}/results`);
 }
 
-function getAntiCheatDemo(req, res) {
-  return res.render('exams/anti-cheat-demo', {
-    title: 'Thử nghiệm chống chụp đề bằng điện thoại'
-  });
-}
-
 async function getExportResultsCsv(req, res) {
   const examId = String(req.params.id || '').trim();
   try {
@@ -628,7 +622,6 @@ module.exports = {
   getSubmissionDetail,
   postDeleteSubmission,
   postRegrantAttempt,
-  getAntiCheatDemo,
   getExportResultsCsv,
   getPublicExamPage,
   postCheckAttempt,

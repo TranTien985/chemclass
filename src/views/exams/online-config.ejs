@@ -99,14 +99,9 @@
     </div>
   </div>
 
-  <!-- Card 3: Bảo mật phòng thi & Chống gian lận -->
+  <!-- Card 3: Bảo mật phòng thi & Chống chuyển tab -->
   <div id="exam-security-card" class="card-clean p-4 mb-3">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-      <h2 class="h6 fw-bold mb-0"><i class="bi bi-shield-lock-fill text-danger me-2"></i>3. Bảo mật, Chống gian lận & Giới hạn lượt làm</h2>
-      <a href="/exams/anti-cheat-demo" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary py-1 px-2 small">
-        <i class="bi bi-phone me-1"></i> Thử nghiệm chống chụp ĐT
-      </a>
-    </div>
+    <h2 class="h6 fw-bold mb-3"><i class="bi bi-shield-lock-fill text-danger me-2"></i>3. Bảo mật, Chống chuyển tab & Giới hạn lượt làm</h2>
     <div class="row g-3 align-items-center mb-3">
       <div class="col-md-4">
         <label class="form-label small fw-semibold">Số lượt làm tối đa (0 = không giới hạn)</label>
@@ -122,29 +117,10 @@
       </div>
     </div>
 
-    <div class="row g-3 align-items-center mb-3">
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Chống chụp ảnh đề bằng điện thoại</label>
-        <select name="anti_capture_mode" class="form-select form-select-sm">
-          <option value="temporal_noise" <%= (exam.anti_capture_mode || 'temporal_noise') === 'temporal_noise' ? 'selected' : '' %>>Nhiễu thời gian + Watermark trên Canvas (Chống chụp ĐT / AI)</option>
-          <option value="watermark" <%= exam.anti_capture_mode === 'watermark' ? 'selected' : '' %>>Chỉ Watermark trên Canvas (Êm mắt, chặn copy)</option>
-          <option value="off" <%= exam.anti_capture_mode === 'off' ? 'selected' : '' %>>Tắt (Hiển thị chữ thông thường)</option>
-        </select>
-      </div>
-      <div class="col-md-6">
-        <label class="form-label small fw-semibold">Độ mạnh nhiễu thời gian</label>
-        <select name="noise_strength" class="form-select form-select-sm">
-          <option value="1" <%= Number(exam.noise_strength || 2) === 1 ? 'selected' : '' %>>Mức 1 — Nhẹ (Êm mắt)</option>
-          <option value="2" <%= Number(exam.noise_strength || 2) === 2 ? 'selected' : '' %>>Mức 2 — Vừa (Khuyên dùng)</option>
-          <option value="3" <%= Number(exam.noise_strength || 2) === 3 ? 'selected' : '' %>>Mức 3 — Mạnh (Chống chụp tối đa)</option>
-        </select>
-      </div>
-    </div>
-
     <div class="d-flex flex-wrap gap-4 small">
       <label class="form-check form-switch">
         <input class="form-check-input" type="checkbox" name="anti_cheat" value="1" <%= exam.anti_cheat !== false ? 'checked' : '' %>>
-        Bật chống gian lận (tự nộp khi rời trang quá ngưỡng)
+        Bật chống chuyển tab (tự nộp khi rời trang quá ngưỡng)
       </label>
       <label class="form-check form-switch">
         <input class="form-check-input" type="checkbox" name="require_fullscreen" value="1" <%= exam.require_fullscreen !== false ? 'checked' : '' %>>

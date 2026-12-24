@@ -254,7 +254,7 @@ const examSchema = new Schema(
     anti_capture_mode: {
       type: String,
       enum: ['off', 'watermark', 'temporal_noise'],
-      default: 'temporal_noise'
+      default: 'off'
     },
     noise_strength: { type: Number, default: 2, min: 1, max: 3 },
     max_attempts: { type: Number, default: 1, min: 0 },
